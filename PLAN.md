@@ -39,6 +39,7 @@ Una etapa por conversación.
 | 4 | Paleta de madera | ✅ Hecha |
 | 5 | Sonidos | ✅ Hecha |
 | 6 | Interfaz calmada | ✅ Hecha |
+| 6b | Rediseño: la mesa de trabajo sube desde abajo | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -72,6 +73,11 @@ Pantalla de bienvenida con botón "Empezar a pintar" (que también arranca el au
 guardado automático en el navegador.
 **Añadido pedido por Tomas:** "algunos colores difíciles, como el negro y gris" en la paleta de madera (negro marfil y gris de Payne).
 **Prueba:** abrir, tocar "Empezar a pintar" y pintar con negro y con gris; deshacer y rehacer; guardar el PNG; recargar la página y ver que el cuadro sigue ahí.
+
+### 6b. Rediseño de pantalla: la mesa de trabajo ✅
+**Idea de Tomas:** "que en vez de interfaces para los ajustes, exportacion dentro del lienzo, al scrolear con la ruedita o bajar con una pequeña interfaz en celular, bajemos a bajo y esten las cosas (exportacion, paleta de colores, los pinceles, el estabilizador ect)".
+Arriba solo el lienzo, sin botones encima. Al bajar aparece la **mesa de trabajo** con todo lo demás.
+**Prueba:** en PC, bajar y subir con la rueda; en el celular, tocar y arrastrar la pestaña; pintar en la franja de lienzo con la mesa abierta.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -209,3 +215,24 @@ Prueba en Android y publicación en GitHub Pages.
 - Un guardado puede perderse si el sistema cierra el navegador sin avisar justo en los 2 segundos siguientes al último trazo.
 - Un toque con la espátula sobre el lienzo vacío (que no cambia nada) igual cuenta como un paso de deshacer.
 - Con la paleta en vertical ocupa más pantalla que antes (la ventaja es poder tocar bien los 10 colores); la pestaña "Paleta" la esconde.
+
+## Registro del rediseño (mesa de trabajo)
+
+**Hecho**
+- **Lienzo limpio**: arriba ya no hay barra, sonido ni paleta flotando. Lo único que se ve sobre el lienzo es una pestañita abajo en el centro ("Mesa", con una gota del color cargado, para saber con qué color pintas sin abrir nada).
+- **La mesa** (`src/mesa.js`, `#mesa` en `index.html`) sube desde abajo y guarda todo: paleta de madera y "Limpiar mezcla", los tres pinceles, ayuda de trazo, deshacer, rehacer, guardar PNG, lienzo nuevo, silencio y volumen. Los botones de cuadro ahora llevan texto debajo del icono, para no tener que adivinar.
+- **PC**: la rueda del mouse (o el panel táctil) baja y sube la mesa. La mesa sigue a la rueda y, al parar, se acomoda arriba o abajo: una sola vuelta de rueda basta. Si la mesa tiene más cosas de las que caben (pantalla baja), la rueda primero la recorre por dentro.
+- **Celular**: el dedo pinta, así que la mesa se abre con la pestañita. Se toca (abre o cierra) o se arrastra: el panel sigue al dedo y, al soltar, decide por la velocidad (un gesto rápido) o por dónde quedó (uno lento). La zona de toque es más grande que lo que se ve.
+- **Franja de lienzo**: con la mesa abierta, la mesa nunca pasa del 82 % de la pantalla; arriba queda lienzo para comparar el color, y **se puede pintar ahí** sin cerrar la mesa. Medido: 44 % de la pantalla libre en un Pixel 7 vertical, 40 % en 390 x 844, 30 % en 360 x 640.
+- **El lienzo no se mueve ni cambia de tamaño**: la mesa lo tapa desde abajo. Así lo pintado no se recorta.
+- No se abre la mesa mientras pintas ni con la bienvenida abierta. Escape la cierra; la pestaña es un botón (Enter o espacio). Cerrada, lo que hay dentro no recibe teclado (`inert`).
+- Siempre arranca cerrada (antes se recordaba si la paleta estaba abierta). Los ajustes de pincel, ayuda, volumen y silencio se siguen recordando.
+- La ayuda del principio cambia según el aparato: "Baja con la rueda del mouse..." en PC y "Toca la pestaña de abajo..." en celular táctil.
+- Diseño: tres columnas en PC y celular acostado (paleta, pinceles, ajustes); una sola columna en celular vertical. Mismo estilo calmado, mismos colores y mismos pinceles de antes.
+- Probado en Chrome (headless): PC 1280 x 800 con mouse real (rueda abre y cierra, rueda corta vuelve a cerrar, Escape, teclado, clic en la pestaña, la rueda no abre mientras se pinta ni con la bienvenida, cargar color, pinceles, ayuda, deshacer y rehacer, PNG, silencio y volumen, recargar) y celular emulado Pixel 7 en 412 x 915, 390 x 844 y 360 x 640, además de acostado en 640 x 360, 844 x 390 y 915 x 412 (tocar y arrastrar la pestaña, pintar en la franja, botones de al menos 44 px, sin scroll horizontal, girar con la mesa abierta); consola sin errores.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7): sobre todo cómo se siente arrastrar la pestaña con el dedo y la altura de la mesa en tu pantalla.
+- En el celular, deshacer ya no está a un toque: hay que abrir la mesa. En PC siguen Ctrl+Z, Ctrl+Mayús+Z y Ctrl+S con la mesa cerrada.
+- En PC con rueda de mouse "libre" o panel táctil muy sensible, un roce suelto puede abrir la mesa; se vuelve a cerrar con otra vuelta hacia arriba o con Escape. Los números para ajustar están al principio de `src/mesa.js` (`DISTANCIA_RUEDA`, `PAUSA_RUEDA`).
+- Con la mesa a medio camino (mientras se arrastra) se ve un poco del lienzo recortado por la mesa: es normal, no se pierde nada.

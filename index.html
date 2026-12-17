@@ -10,45 +10,30 @@
   <body>
     <main id="marco">
       <canvas id="lienzo"></canvas>
-      <p id="pista">Carga el pincel en la paleta y empieza a pintar</p>
-
-      <!-- Barra del cuadro: deshacer, rehacer, guardar imagen y lienzo nuevo -->
-      <div id="barra" role="toolbar" aria-label="Cuadro">
-        <button type="button" id="deshacer" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 L4.5 11.5 L9 16" /><path d="M5 11.5 H14 C17.6 11.5 19.5 13.6 19.5 16.5 C19.5 17.6 19.2 18.6 18.8 19.4" /></svg>
-        </button>
-        <button type="button" id="rehacer" title="Rehacer (Ctrl+Mayús+Z)" aria-label="Rehacer" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7 L19.5 11.5 L15 16" /><path d="M19 11.5 H10 C6.4 11.5 4.5 13.6 4.5 16.5 C4.5 17.6 4.8 18.6 5.2 19.4" /></svg>
-        </button>
-        <button type="button" id="guardar-png" title="Guardar el cuadro como imagen (Ctrl+S)" aria-label="Guardar el cuadro como imagen PNG">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 V14.5 M7.8 10.6 L12 14.8 L16.2 10.6" /><path d="M5 15.5 V19 H19 V15.5" /></svg>
-        </button>
-        <button type="button" id="lienzo-nuevo" title="Lienzo nuevo" aria-label="Lienzo nuevo (se puede deshacer)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="15" rx="1.5" /><path d="M12 9 V15 M9 12 H15" /></svg>
-        </button>
-      </div>
+      <p id="pista">Baja con la rueda del mouse: ahí están la paleta y los pinceles</p>
       <p id="toast" aria-hidden="true"></p>
 
-      <!-- Mesa de trabajo: paleta de madera, pinceles y ayuda de trazo -->
-      <aside id="mesa" class="abierta" aria-label="Paleta, pinceles y ayuda de trazo">
-        <div id="mesa-cabecera">
-        <button type="button" id="mesa-boton" aria-expanded="true" aria-controls="mesa-cuerpo">
+      <!-- Mesa de trabajo: sube desde abajo con la rueda (PC) o con la pestaña (celular). El lienzo queda limpio arriba. -->
+      <aside id="mesa" aria-label="Mesa de trabajo">
+        <button type="button" id="pestana" aria-expanded="false" aria-controls="mesa-interior" aria-label="Abrir la mesa de trabajo" title="Abrir la mesa de trabajo (en PC, baja con la rueda)">
           <span class="gota" aria-hidden="true"></span>
-          <span id="mesa-texto">Paleta</span>
-          <svg viewBox="0 0 12 12" class="flecha" aria-hidden="true"><path d="M2 4.5 L6 8.5 L10 4.5" /></svg>
+          <span id="pestana-texto">Mesa</span>
+          <svg viewBox="0 0 12 12" class="flecha" aria-hidden="true"><path d="M2 7.5 L6 3.5 L10 7.5" /></svg>
         </button>
-        <button type="button" id="limpiar" aria-label="Limpiar la zona de mezcla de la paleta">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M9 7 V5 H15 V7 M7 7 L8 20 H16 L17 7" /></svg>
-            <span>Limpiar</span>
-          </button>
-        </div>
 
-        <div id="mesa-cuerpo">
-          <div id="paleta-caja">
-            <canvas id="paleta" aria-label="Paleta de madera: arrastra el pincel por una bolita de color para cargarlo y por el centro para mezclar"></canvas>
-            <div id="paleta-botones" role="group" aria-label="Colores base"></div>
-          </div>
+        <div id="mesa-interior" inert>
+          <section class="zona zona-paleta" aria-label="Paleta">
+            <div id="paleta-caja">
+              <canvas id="paleta" aria-label="Paleta de madera: arrastra el pincel por una bolita de color para cargarlo y por el centro para mezclar"></canvas>
+              <div id="paleta-botones" role="group" aria-label="Colores base"></div>
+            </div>
+            <button type="button" id="limpiar" aria-label="Limpiar la zona de mezcla de la paleta">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M9 7 V5 H15 V7 M7 7 L8 20 H16 L17 7" /></svg>
+              <span>Limpiar mezcla</span>
+            </button>
+          </section>
 
+          <section class="zona zona-pinceles" aria-label="Pinceles">
           <div id="pinceles" role="group" aria-label="Pincel">
             <button type="button" class="pincel" data-pincel="redondo" aria-pressed="true" aria-label="Pincel redondo">
               <svg viewBox="0 0 44 168" aria-hidden="true">
@@ -90,30 +75,51 @@
               <span class="rotulo">Espátula</span>
             </button>
           </div>
+          </section>
 
-          <div id="ayuda" role="group" aria-label="Ayuda de trazo">
-            <span class="etiqueta">Ayuda de trazo</span>
-            <div class="fila">
-              <button type="button" class="ayuda" data-ayuda="apagado" aria-pressed="false">Apagado</button>
-              <button type="button" class="ayuda" data-ayuda="suave" aria-pressed="true">Suave</button>
-              <button type="button" class="ayuda" data-ayuda="fuerte" aria-pressed="false">Fuerte</button>
+          <section class="zona zona-ajustes" aria-label="Ajustes">
+            <div id="ayuda" role="group" aria-label="Ayuda de trazo">
+              <span class="etiqueta">Ayuda de trazo</span>
+              <div class="fila">
+                <button type="button" class="ayuda" data-ayuda="apagado" aria-pressed="false">Apagado</button>
+                <button type="button" class="ayuda" data-ayuda="suave" aria-pressed="true">Suave</button>
+                <button type="button" class="ayuda" data-ayuda="fuerte" aria-pressed="false">Fuerte</button>
+              </div>
             </div>
-          </div>
-        </div>
-        <p id="aviso" class="solo-lectores" role="status" aria-live="polite"></p>
-      </aside>
 
-      <!-- Sonido: silencio y volumen -->
-      <div id="sonido" role="group" aria-label="Sonido">
-        <button type="button" id="sonido-boton" aria-pressed="false" aria-label="Silenciar el sonido">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path class="parlante" d="M4 9.5 H8 L13 5.5 V18.5 L8 14.5 H4 Z" />
-            <path class="ondas" d="M16 9 C17.6 10.6 17.6 13.4 16 15 M18.6 6.6 C21.4 9.4 21.4 14.6 18.6 17.4" />
-            <path class="tachado" d="M16.5 9.5 L21 14.5 M21 9.5 L16.5 14.5" />
-          </svg>
-        </button>
-        <input type="range" id="volumen" min="0" max="100" step="1" value="60" aria-label="Volumen" />
-      </div>
+            <div id="barra" role="toolbar" aria-label="Cuadro">
+              <button type="button" id="deshacer" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 L4.5 11.5 L9 16" /><path d="M5 11.5 H14 C17.6 11.5 19.5 13.6 19.5 16.5 C19.5 17.6 19.2 18.6 18.8 19.4" /></svg>
+                <span>Deshacer</span>
+              </button>
+              <button type="button" id="rehacer" title="Rehacer (Ctrl+Mayús+Z)" aria-label="Rehacer" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7 L19.5 11.5 L15 16" /><path d="M19 11.5 H10 C6.4 11.5 4.5 13.6 4.5 16.5 C4.5 17.6 4.8 18.6 5.2 19.4" /></svg>
+                <span>Rehacer</span>
+              </button>
+              <button type="button" id="guardar-png" title="Guardar el cuadro como imagen (Ctrl+S)" aria-label="Guardar el cuadro como imagen PNG">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 V14.5 M7.8 10.6 L12 14.8 L16.2 10.6" /><path d="M5 15.5 V19 H19 V15.5" /></svg>
+                <span>Guardar PNG</span>
+              </button>
+              <button type="button" id="lienzo-nuevo" title="Lienzo nuevo" aria-label="Lienzo nuevo (se puede deshacer)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="15" rx="1.5" /><path d="M12 9 V15 M9 12 H15" /></svg>
+                <span>Lienzo nuevo</span>
+              </button>
+            </div>
+
+            <div id="sonido" role="group" aria-label="Sonido">
+              <button type="button" id="sonido-boton" aria-pressed="false" aria-label="Silenciar el sonido">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="parlante" d="M4 9.5 H8 L13 5.5 V18.5 L8 14.5 H4 Z" />
+                  <path class="ondas" d="M16 9 C17.6 10.6 17.6 13.4 16 15 M18.6 6.6 C21.4 9.4 21.4 14.6 18.6 17.4" />
+                  <path class="tachado" d="M16.5 9.5 L21 14.5 M21 9.5 L16.5 14.5" />
+                </svg>
+              </button>
+              <input type="range" id="volumen" min="0" max="100" step="1" value="60" aria-label="Volumen" />
+            </div>
+          </section>
+          <p id="aviso" class="solo-lectores" role="status" aria-live="polite"></p>
+        </div>
+      </aside>
 
       <!-- Bienvenida: el botón también despierta el audio (en Android el primer toque tiene que venir de un clic) -->
       <div id="bienvenida" role="dialog" aria-modal="true" aria-labelledby="bienvenida-titulo" aria-describedby="bienvenida-texto">
@@ -125,7 +131,7 @@
           <h1 id="bienvenida-titulo">Tarde de Óleo</h1>
           <p id="bienvenida-texto" class="lema">Una tarde sin apuro para pintar.</p>
           <button type="button" id="empezar" disabled>Empezar a pintar</button>
-          <p id="bienvenida-nota" class="nota">Suena el roce del pincel y un ambiente suave. Puedes silenciarlo arriba a la derecha.</p>
+          <p id="bienvenida-nota" class="nota">Suena el roce del pincel y un ambiente suave. Puedes silenciarlo en la mesa de abajo.</p>
           <p id="bienvenida-guardado" class="nota guardado" hidden>Tu cuadro sigue donde lo dejaste.</p>
         </div>
       </div>
