@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 
-// base './' hace que la app funcione desde cualquier carpeta (útil para GitHub Pages en la etapa 7).
+// base: la app se publica en https://tfran173.github.io/tarde-de-oleo/ (GitHub Pages).
 export default defineConfig({
-  base: './',
+  base: '/tarde-de-oleo/',
   server: { host: true },
 });
