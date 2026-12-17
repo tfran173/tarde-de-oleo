@@ -1,22 +1,31 @@
-// Motor de pintura WebGL 2: textura de pintura + tela de lino + pincel redondo.
+// Motor de pintura WebGL 2: textura de pintura + tela de lino + pinceles (redondo, plano y espátula).
 
 const VS_PINCEL = `#version 300 es
-// Cada "estampa" es un cuadrado con: x, y (píxeles), tamaño (píxeles), opacidad
-// y, del trazo: dirección (x, y), carga de pintura y semilla de las cerdas.
+// Cada "estampa" es un rectángulo (que puede estar girado) con: x, y (píxeles), tamaño (el lado largo),
+// opacidad, del trazo: dirección (x, y), carga de pintura y semilla de las cerdas,
+// y de la forma del pincel: giro (cos, sin), aspecto (alto / largo) y tipo (0 redondo, 1 plano).
 in vec2 aEsquina;       // -1..1
 in vec4 aEstampa;       // x, y, tamano, opacidad
 in vec4 aTrazo;         // dirx, diry, carga, semilla
+in vec4 aForma;         // cos, sin, aspecto, plano
+in vec2 aCerdas;        // cerdas a lo largo, dónde empieza a suavizarse el borde
 uniform vec2 uRes;      // tamaño de la textura en píxeles
 out vec2 vUv;
 out float vOpacidad;
 out vec4 vTrazo;
+out vec4 vForma;
+out vec2 vCerdas;
 void main() {
-  vec2 px = aEstampa.xy + aEsquina * aEstampa.z * 0.5;
+  vec2 u = aForma.xy;
+  vec2 v = vec2(-u.y, u.x);
+  vec2 px = aEstampa.xy + (u * aEsquina.x + v * aEsquina.y * aForma.z) * aEstampa.z * 0.5;
   vec2 clip = vec2(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0);
   gl_Position = vec4(clip, 0.0, 1.0);
   vUv = aEsquina;
   vOpacidad = aEstampa.w;
   vTrazo = aTrazo;
+  vForma = aForma;
+  vCerdas = aCerdas;
 }`;
 
 // Cada estampa escribe en DOS texturas a la vez: el color y la altura de la pintura.
@@ -25,8 +34,9 @@ precision highp float;
 in vec2 vUv;
 in float vOpacidad;
 in vec4 vTrazo;
+in vec4 vForma;
+in vec2 vCerdas;
 uniform vec3 uColor;
-uniform float uCerdas;  // cuántas cerdas caben a lo ancho del pincel
 layout(location = 0) out vec4 salidaColor;   // alfa premultiplicado
 layout(location = 1) out vec4 salidaAltura;  // r = altura * alfa
 
@@ -36,11 +46,18 @@ void main() {
   vec2 dir = vTrazo.xy;
   float carga = vTrazo.z;
   float semilla = vTrazo.w;
-  float d = length(vUv);
+  float plano = vForma.w;
+
+  // Forma: círculo (redondo) o rectángulo de esquinas suaves (plano).
+  vec2 q = abs(vUv);
+  float dCirculo = length(vUv);
+  float dRect = pow(pow(q.x, 6.0) + pow(q.y, 6.0), 1.0 / 6.0);
+  float d = mix(dCirculo, dRect, plano);
 
   // Posición a lo ancho del trazo: cada cerda deja su propia línea.
-  float lat = dot(vUv, vec2(-dir.y, dir.x));
-  float idx = (lat * 0.5 + 0.5) * uCerdas;
+  // Redondo: perpendicular a la dirección. Plano: a lo largo del filo del pincel.
+  float lat = mix(dot(vUv, vec2(-dir.y, dir.x)), vUv.x, plano);
+  float idx = (lat * 0.5 + 0.5) * vCerdas.x;
   float celda = floor(idx);
   float r1 = azar(celda + semilla * 13.0);        // altura propia de la cerda
   float r2 = azar(celda * 1.7 + semilla * 7.0 + 3.0);
@@ -48,7 +65,7 @@ void main() {
 
   // Bordes algo irregulares: cada cerda llega a una distancia distinta.
   float dd = d + (r2 - 0.5) * 0.10;
-  float a = vOpacidad * (1.0 - smoothstep(0.80, 1.0, dd));
+  float a = vOpacidad * (1.0 - smoothstep(vCerdas.y, 1.0, dd));
 
   // Con poca pintura (pincel casi seco) algunas cerdas dejan de pintar.
   float seca = 1.0 - carga;
@@ -66,6 +83,58 @@ void main() {
   vec3 color = uColor * (0.96 + 0.08 * r1);
   salidaColor = vec4(color * a, a);
   salidaAltura = vec4(h * a, 0.0, 0.0, a);
+}`;
+
+// Espátula: no echa pintura, arrastra la que ya está en el lienzo.
+// Cada pasada copia la pintura de un poco más atrás y la pone bajo la hoja, aplanándola.
+const VS_ESPATULA = `#version 300 es
+in vec2 aEsquina;       // -1..1
+uniform vec2 uRes;
+uniform vec2 uCentro;   // píxeles (y hacia abajo)
+uniform vec2 uEje;      // cos, sin del largo de la hoja
+uniform vec2 uMedida;   // medio largo, medio alto (píxeles)
+out vec2 vUv;
+void main() {
+  vec2 v = vec2(-uEje.y, uEje.x);
+  vec2 px = uCentro + uEje * aEsquina.x * uMedida.x + v * aEsquina.y * uMedida.y;
+  gl_Position = vec4(px.x / uRes.x * 2.0 - 1.0, 1.0 - px.y / uRes.y * 2.0, 0.0, 1.0);
+  vUv = aEsquina;
+}`;
+
+const FS_ESPATULA = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uColor;    // copia de la pintura antes de esta pasada
+uniform sampler2D uAltura;
+uniform vec2 uRes;
+uniform vec2 uArrastre;      // cuánto se corre la pintura (píxeles, y hacia arriba como gl_FragCoord)
+uniform float uFuerza;
+layout(location = 0) out vec4 salidaColor;
+layout(location = 1) out vec4 salidaAltura;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  vec4 cViejo = texelFetch(uColor, q, 0);
+  float hViejo = texelFetch(uAltura, q, 0).r;
+
+  // La pintura que estaba un poco más atrás pasa a ocupar este lugar.
+  vec2 uv = (gl_FragCoord.xy - uArrastre) / uRes;
+  vec4 cOrigen = texture(uColor, uv);
+  float hOrigen = texture(uAltura, uv).r;
+  vec2 e = 1.5 / uRes;
+  float hMedia = 0.25 * (texture(uAltura, uv + vec2(e.x, 0.0)).r + texture(uAltura, uv - vec2(e.x, 0.0)).r
+                       + texture(uAltura, uv + vec2(0.0, e.y)).r + texture(uAltura, uv - vec2(0.0, e.y)).r);
+  float hNueva = mix(hOrigen, hMedia, 0.5);   // la hoja alisa las cerdas
+
+  vec2 a = abs(vUv);
+  float d = pow(pow(a.x, 6.0) + pow(a.y, 6.0), 1.0 / 6.0);
+  float m = (1.0 - smoothstep(0.78, 1.0, d)) * uFuerza;
+
+  // En los extremos del filo se junta un poco de pintura.
+  float filo = smoothstep(0.72, 0.95, a.x) * (1.0 - smoothstep(0.95, 1.0, a.x));
+  hNueva += filo * 0.10 * smoothstep(0.02, 0.25, cOrigen.a);
+
+  salidaColor = mix(cViejo, cOrigen, m);
+  salidaAltura = vec4(mix(hViejo, clamp(hNueva, 0.0, 1.0), m), 0.0, 0.0, 1.0);
 }`;
 
 const VS_PANTALLA = `#version 300 es
@@ -221,7 +290,24 @@ function uniformes(gl, prog, nombres) {
 // Cuántos píxeles CSS alrededor de lo pintado se recalcula la luz (por la sombra proyectada).
 const MARGEN_LUZ = 10;
 
-export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
+// Los tres pinceles. Todos los tamaños son píxeles CSS (con mouse o dedo, presión = 1).
+//  forma:    'redondo' | 'plano' | 'espatula'
+//  aspecto:  alto / largo de la huella (1 = círculo)
+//  angulo:   giro fijo de la huella en radianes (solo el plano lo usa; el redondo es simétrico)
+//  vida:     cuántos píxeles de trazo gasta la mayor parte de la carga (más grande = dura más)
+//  giro:     qué tan rápido sigue las curvas (más chico = gira más rápido)
+//  cadaCerda: un píxel de ancho por cerda, aproximadamente
+//  nitidez:  dónde empieza a suavizarse el borde (más cerca de 1 = borde más firme)
+//  fuerza, arrastre: solo la espátula. Cuánta pintura se lleva en cada pasada y cuánto la corre (en pasos del pincel)
+export const PINCELES = {
+  redondo: { nombre: 'Redondo', forma: 'redondo', tamano: 30, aspecto: 1, angulo: 0, vida: 850, giro: 0.8, cadaCerda: 3, nitidez: 0.80 },
+  plano: { nombre: 'Plano', forma: 'plano', tamano: 52, aspecto: 0.3, angulo: -0.62, vida: 650, giro: 0.8, cadaCerda: 2.6, nitidez: 0.88 },
+  espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 64, aspecto: 0.26, angulo: 0, vida: 1, giro: 0.45, cadaCerda: 3, nitidez: 0.9, fuerza: 0.5, arrastre: 1.5 },
+};
+
+export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } = {}) {
+  // Cuántas cerdas caben a lo largo de cada pincel.
+  for (const c of Object.values(PINCELES)) c.cerdas = Math.min(30, Math.max(5, Math.round(c.tamano / c.cadaCerda)));
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
   if (!gl) throw new Error('WebGL 2 no disponible');
 
@@ -233,9 +319,11 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   const fmtColor = { interno: gl.RGBA8, formato: gl.RGBA, tipo: gl.UNSIGNED_BYTE };
 
   const progPincel = programa(gl, VS_PINCEL, FS_PINCEL);
+  const progEspatula = programa(gl, VS_ESPATULA, FS_ESPATULA);
   const progLuz = programa(gl, VS_PANTALLA, FS_LUZ);
   const progCopia = programa(gl, VS_PANTALLA, FS_COPIA);
-  const uPincel = uniformes(gl, progPincel, ['uRes', 'uColor', 'uCerdas']);
+  const uPincel = uniformes(gl, progPincel, ['uRes', 'uColor']);
+  const uEspatula = uniformes(gl, progEspatula, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uArrastre', 'uFuerza']);
   const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr']);
   const uCopia = uniformes(gl, progCopia, ['uOrigen', 'uOrigenAltura', 'uResNueva', 'uResVieja']);
 
@@ -248,8 +336,9 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   const locEsquina = gl.getAttribLocation(progPincel, 'aEsquina');
   gl.enableVertexAttribArray(locEsquina);
   gl.vertexAttribPointer(locEsquina, 2, gl.FLOAT, false, 0, 0);
-  // Cada estampa: 8 números (x, y, tamaño, opacidad, dirx, diry, carga, semilla).
-  const FLOATS = 8;
+  // Cada estampa: 14 números (x, y, tamaño, opacidad, dirx, diry, carga, semilla,
+  // cos, sin, aspecto, plano, cerdas, nitidez).
+  const FLOATS = 14;
   const bufEstampas = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
   const locEstampa = gl.getAttribLocation(progPincel, 'aEstampa');
@@ -260,6 +349,23 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   gl.enableVertexAttribArray(locTrazo);
   gl.vertexAttribPointer(locTrazo, 4, gl.FLOAT, false, FLOATS * 4, 16);
   gl.vertexAttribDivisor(locTrazo, 1);
+  const locForma = gl.getAttribLocation(progPincel, 'aForma');
+  gl.enableVertexAttribArray(locForma);
+  gl.vertexAttribPointer(locForma, 4, gl.FLOAT, false, FLOATS * 4, 32);
+  gl.vertexAttribDivisor(locForma, 1);
+  const locCerdas = gl.getAttribLocation(progPincel, 'aCerdas');
+  gl.enableVertexAttribArray(locCerdas);
+  gl.vertexAttribPointer(locCerdas, 2, gl.FLOAT, false, FLOATS * 4, 48);
+  gl.vertexAttribDivisor(locCerdas, 1);
+  gl.bindVertexArray(null);
+
+  // La espátula dibuja un solo rectángulo por pasada (comparte las esquinas).
+  const vaoEspatula = gl.createVertexArray();
+  gl.bindVertexArray(vaoEspatula);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufEsquinas);
+  const locEsquinaE = gl.getAttribLocation(progEspatula, 'aEsquina');
+  gl.enableVertexAttribArray(locEsquinaE);
+  gl.vertexAttribPointer(locEsquinaE, 2, gl.FLOAT, false, 0, 0);
   gl.bindVertexArray(null);
 
   const vaoVacio = gl.createVertexArray();
@@ -273,8 +379,12 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   let texPintura = null;
   let texAltura = null;
   let texLuz = null;
+  //  - copia*:  copia de pintura y altura que lee la espátula mientras escribe en las originales
+  let texCopiaPintura = null;
+  let texCopiaAltura = null;
   const fbo = gl.createFramebuffer(); // escribe en pintura + altura a la vez
   const fboLuz = gl.createFramebuffer();
+  const fboCopia = gl.createFramebuffer();
 
   function crearTextura(fmt, w, h) {
     const t = gl.createTexture();
@@ -306,6 +416,8 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
     const nuevaPintura = crearTextura(fmtColor, w, h);
     const nuevaAltura = crearTextura(fmtAltura, w, h);
     const nuevaLuz = crearTextura(fmtColor, w, h);
+    const nuevaCopiaPintura = crearTextura(fmtColor, w, h);
+    const nuevaCopiaAltura = crearTextura(fmtAltura, w, h);
 
     conectarPintura(nuevaPintura, nuevaAltura);
     gl.viewport(0, 0, w, h);
@@ -330,6 +442,13 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
       gl.deleteTexture(texAltura);
     }
     if (texLuz) gl.deleteTexture(texLuz);
+    if (texCopiaPintura) gl.deleteTexture(texCopiaPintura);
+    if (texCopiaAltura) gl.deleteTexture(texCopiaAltura);
+    texCopiaPintura = nuevaCopiaPintura;
+    texCopiaAltura = nuevaCopiaAltura;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboCopia);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texCopiaPintura, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, texCopiaAltura, 0);
     texPintura = nuevaPintura;
     texAltura = nuevaAltura;
     texLuz = nuevaLuz;
@@ -383,43 +502,111 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   let estampas = []; // lista plana, FLOATS números por estampa
   // Zona tocada desde la última luz (píxeles, y hacia abajo).
   let zona = null;
-
-  // Una cerda cada ~3 píxeles CSS, entre 5 y 24.
-  const cerdas = Math.min(24, Math.max(5, Math.round(tamano / 3)));
+  let pincelActual = PINCELES[pincel] ?? PINCELES.redondo;
 
   function dpr() {
     return ancho / canvas.clientWidth;
   }
 
-  function tamanoPara(p) {
-    return tamano * dpr() * (0.45 + 0.9 * p); // lápiz: más presión, trazo más ancho
+  // Un lápiz con más presión hace el trazo más ancho (mouse y dedo: presión 1 = tamaño completo).
+  function tamanoPara(c, p) {
+    return c.tamano * dpr() * (0.35 + 0.65 * p);
   }
 
-  // La carga baja poco a poco al avanzar: el trazo empieza grueso y termina más seco.
-  // (En la etapa 3 vendrá la carga real, que se gasta y se recarga.)
-  function cargaPara(recorrido, p) {
-    const gastada = 1 - Math.exp(-recorrido / 700);
-    return (1 - 0.7 * gastada) * (0.75 + 0.25 * p);
+  // La carga se gasta poco a poco al avanzar: el trazo empieza grueso y termina más seco.
+  // Cada trazo nuevo parte con el pincel cargado (hasta que la paleta de la etapa 4 lo recargue).
+  function cargaPara(c, recorrido, p) {
+    const gastada = 1 - Math.exp(-recorrido / c.vida);
+    return (1 - 0.75 * gastada) * (0.65 + 0.35 * p);
+  }
+
+  function marcarZona(x, y, radio) {
+    const r = radio + MARGEN_LUZ * dpr();
+    if (!zona) zona = { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
+    else {
+      zona.x0 = Math.min(zona.x0, x - r);
+      zona.y0 = Math.min(zona.y0, y - r);
+      zona.x1 = Math.max(zona.x1, x + r);
+      zona.y1 = Math.max(zona.y1, y + r);
+    }
   }
 
   function estampar(x, y, p, t, recorrido) {
     const d = dpr();
-    const tam = tamanoPara(p);
-    estampas.push(x * d, y * d, tam, 1, t.dx, t.dy, cargaPara(recorrido, p), t.semilla);
-    const r = tam * 0.5 + MARGEN_LUZ * d;
-    if (!zona) zona = { x0: x * d - r, y0: y * d - r, x1: x * d + r, y1: y * d + r };
-    else {
-      zona.x0 = Math.min(zona.x0, x * d - r);
-      zona.y0 = Math.min(zona.y0, y * d - r);
-      zona.x1 = Math.max(zona.x1, x * d + r);
-      zona.y1 = Math.max(zona.y1, y * d + r);
+    const c = t.pincel;
+    const tam = tamanoPara(c, p);
+    if (c.forma === 'espatula') {
+      espatular(x * d, y * d, tam, p, t);
+      return;
     }
+    const giro = c.forma === 'plano' ? c.angulo : 0;
+    estampas.push(
+      x * d, y * d, tam, 1,
+      t.dx, t.dy, cargaPara(c, recorrido, p), t.semilla,
+      Math.cos(giro), Math.sin(giro), c.aspecto, c.forma === 'plano' ? 1 : 0,
+      c.cerdas, c.nitidez,
+    );
+    marcarZona(x * d, y * d, tam * 0.5);
+  }
+
+  // Espátula: arrastra la pintura que ya hay. Se aplica al instante, una pasada por estampa,
+  // porque cada pasada tiene que ver lo que dejó la anterior.
+  function espatular(x, y, tam, p, t) {
+    if (estampas.length) volcarEstampas(); // lo pendiente del pincel va antes
+    const d = dpr();
+    const c = t.pincel;
+    const arrastre = Math.max(0.6, c.tamano * 0.12) * c.arrastre * d; // cuánto corre la pintura en cada pasada
+    const largo = tam * 0.5;
+    const medioAlto = largo * c.aspecto;
+    // La hoja queda cruzada al avance: su filo es perpendicular a la dirección del trazo.
+    const ex = -t.dy;
+    const ey = t.dx;
+
+    // Copia la zona (con un margen por el desplazamiento) para leer de ella mientras se escribe.
+    const r = largo * 1.06 + arrastre + 3;
+    const x0 = Math.max(0, Math.floor(x - r));
+    const x1 = Math.min(ancho, Math.ceil(x + r));
+    const y0 = Math.max(0, Math.floor(y - r));
+    const y1 = Math.min(alto, Math.ceil(y + r));
+    if (x1 <= x0 || y1 <= y0) return;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fboCopia);
+    const gy0 = alto - y1; // en WebGL la y cuenta desde abajo
+    const gy1 = alto - y0;
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.blitFramebuffer(x0, gy0, x1, gy1, x0, gy0, x1, gy1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.blitFramebuffer(x0, gy0, x1, gy1, x0, gy0, x1, gy1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, ancho, alto);
+    gl.useProgram(progEspatula);
+    gl.bindVertexArray(vaoEspatula);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaPintura);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaAltura);
+    gl.uniform1i(uEspatula.uColor, 0);
+    gl.uniform1i(uEspatula.uAltura, 1);
+    gl.uniform2f(uEspatula.uRes, ancho, alto);
+    gl.uniform2f(uEspatula.uCentro, x, y);
+    gl.uniform2f(uEspatula.uEje, ex, ey);
+    gl.uniform2f(uEspatula.uMedida, largo, medioAlto);
+    gl.uniform2f(uEspatula.uArrastre, t.dx * arrastre, -t.dy * arrastre);
+    gl.uniform1f(uEspatula.uFuerza, c.fuerza * (0.6 + 0.4 * p));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    marcarZona(x, y, largo * 1.06);
   }
 
   function empezarTrazo(id, pt) {
     // La primera estampa espera a saber hacia dónde va el trazo (para orientar las cerdas).
     trazos.set(id, {
-      x: pt.x, y: pt.y, p: pt.p, resto: 0, recorrido: 0,
+      x: pt.x, y: pt.y, p: pt.p, resto: 0, recorrido: 0, pincel: pincelActual,
       dx: 1, dy: 0, conDireccion: false, semilla: Math.random() * 100,
     });
   }
@@ -427,6 +614,7 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   function seguirTrazo(id, pt) {
     const t = trazos.get(id);
     if (!t) return;
+    const c = t.pincel;
     const dx = pt.x - t.x;
     const dy = pt.y - t.y;
     const dist = Math.hypot(dx, dy);
@@ -440,7 +628,7 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
       estampar(t.x, t.y, t.p, t, 0);
     } else {
       // La dirección se va ajustando con suavidad (un temblor no gira las cerdas).
-      const k = 1 - Math.exp(-dist / (tamano * 0.8));
+      const k = 1 - Math.exp(-dist / (c.tamano * c.giro));
       let nx = t.dx + (ux - t.dx) * k;
       let ny = t.dy + (uy - t.dy) * k;
       const largo = Math.hypot(nx, ny);
@@ -449,7 +637,7 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
       t.dy = ny;
     }
     // Una estampa cada 12% del tamaño del pincel: sin huecos, trazo continuo.
-    const paso = Math.max(0.6, tamano * 0.12);
+    const paso = Math.max(0.6, c.tamano * 0.12);
     let recorrido = paso - t.resto;
     while (recorrido <= dist) {
       const k = recorrido / dist;
@@ -466,8 +654,8 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
 
   function terminarTrazo(id) {
     const t = trazos.get(id);
-    // Un toque sin movimiento deja una mancha redonda.
-    if (t && !t.conDireccion) {
+    // Un toque sin movimiento deja una mancha (la espátula sola no deja nada: solo arrastra).
+    if (t && !t.conDireccion && t.pincel.forma !== 'espatula') {
       estampar(t.x, t.y, t.p, t, 0);
       pedirDibujo();
     }
@@ -478,18 +666,22 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
     if (!estampas.length) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, ancho, alto);
+    gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(progPincel);
     gl.uniform2f(uPincel.uRes, ancho, alto);
     gl.uniform3f(uPincel.uColor, rgb[0], rgb[1], rgb[2]);
-    gl.uniform1f(uPincel.uCerdas, cerdas);
     gl.bindVertexArray(vaoPincel);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(estampas), gl.DYNAMIC_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, estampas.length / FLOATS);
     gl.disable(gl.BLEND);
     estampas = [];
+  }
+
+  function fijarPincel(nombre) {
+    if (PINCELES[nombre]) pincelActual = PINCELES[nombre]; // los trazos ya empezados siguen con el suyo
   }
 
   // ---- Dibujo en pantalla (solo cuando hay cambios) ----
@@ -517,5 +709,9 @@ export function crearPintura(canvas, { color = '#C47A5A', tamano = 18 } = {}) {
   window.addEventListener('resize', ajustarTamano);
   ajustarTamano();
 
-  return { empezarTrazo, seguirTrazo, terminarTrazo, estadistica };
+  return {
+    empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel,
+    pincel: () => pincelActual.forma,
+    estadistica,
+  };
 }

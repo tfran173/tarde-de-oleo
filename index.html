@@ -11,6 +11,32 @@
     <main id="marco">
       <canvas id="lienzo"></canvas>
       <p id="pista">Pinta con el mouse, el dedo o el lápiz</p>
+
+      <!-- Selector sencillo (la paleta de madera llega en la etapa 4) -->
+      <section id="panel" aria-label="Pinceles y ayuda de trazo">
+        <div class="grupo" role="group" aria-label="Pincel">
+          <button type="button" class="pincel" data-pincel="redondo" aria-pressed="true" aria-label="Pincel redondo">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" /></svg>
+            <span>Redondo</span>
+          </button>
+          <button type="button" class="pincel" data-pincel="plano" aria-pressed="false" aria-label="Pincel plano">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="11" width="24" height="10" rx="2" transform="rotate(-35 16 16)" /></svg>
+            <span>Plano</span>
+          </button>
+          <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 23 L20 8 L26 14 L11 29 Z" /></svg>
+            <span>Espátula</span>
+          </button>
+        </div>
+        <div class="grupo" role="group" aria-label="Ayuda de trazo">
+          <span class="etiqueta">Ayuda de trazo</span>
+          <div class="fila">
+            <button type="button" class="ayuda" data-ayuda="apagado" aria-pressed="false">Apagado</button>
+            <button type="button" class="ayuda" data-ayuda="suave" aria-pressed="true">Suave</button>
+            <button type="button" class="ayuda" data-ayuda="fuerte" aria-pressed="false">Fuerte</button>
+          </div>
+        </div>
+      </section>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>
