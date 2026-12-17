@@ -12,6 +12,23 @@
       <canvas id="lienzo"></canvas>
       <p id="pista">Carga el pincel en la paleta y empieza a pintar</p>
 
+      <!-- Barra del cuadro: deshacer, rehacer, guardar imagen y lienzo nuevo -->
+      <div id="barra" role="toolbar" aria-label="Cuadro">
+        <button type="button" id="deshacer" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 L4.5 11.5 L9 16" /><path d="M5 11.5 H14 C17.6 11.5 19.5 13.6 19.5 16.5 C19.5 17.6 19.2 18.6 18.8 19.4" /></svg>
+        </button>
+        <button type="button" id="rehacer" title="Rehacer (Ctrl+Mayús+Z)" aria-label="Rehacer" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7 L19.5 11.5 L15 16" /><path d="M19 11.5 H10 C6.4 11.5 4.5 13.6 4.5 16.5 C4.5 17.6 4.8 18.6 5.2 19.4" /></svg>
+        </button>
+        <button type="button" id="guardar-png" title="Guardar el cuadro como imagen (Ctrl+S)" aria-label="Guardar el cuadro como imagen PNG">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 V14.5 M7.8 10.6 L12 14.8 L16.2 10.6" /><path d="M5 15.5 V19 H19 V15.5" /></svg>
+        </button>
+        <button type="button" id="lienzo-nuevo" title="Lienzo nuevo" aria-label="Lienzo nuevo (se puede deshacer)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="15" rx="1.5" /><path d="M12 9 V15 M9 12 H15" /></svg>
+        </button>
+      </div>
+      <p id="toast" aria-hidden="true"></p>
+
       <!-- Mesa de trabajo: paleta de madera, pinceles y ayuda de trazo -->
       <aside id="mesa" class="abierta" aria-label="Paleta, pinceles y ayuda de trazo">
         <div id="mesa-cabecera">
@@ -96,6 +113,21 @@
           </svg>
         </button>
         <input type="range" id="volumen" min="0" max="100" step="1" value="60" aria-label="Volumen" />
+      </div>
+
+      <!-- Bienvenida: el botón también despierta el audio (en Android el primer toque tiene que venir de un clic) -->
+      <div id="bienvenida" role="dialog" aria-modal="true" aria-labelledby="bienvenida-titulo" aria-describedby="bienvenida-texto">
+        <div class="tarjeta">
+          <svg class="gota-grande" viewBox="0 0 48 56" aria-hidden="true">
+            <path d="M24 4 C32 16 42 26 42 36 A18 18 0 0 1 6 36 C6 26 16 16 24 4 Z" />
+            <path d="M15 37 C15 43 19 47 24 47" class="brillo-gota" />
+          </svg>
+          <h1 id="bienvenida-titulo">Tarde de Óleo</h1>
+          <p id="bienvenida-texto" class="lema">Una tarde sin apuro para pintar.</p>
+          <button type="button" id="empezar" disabled>Empezar a pintar</button>
+          <p id="bienvenida-nota" class="nota">Suena el roce del pincel y un ambiente suave. Puedes silenciarlo arriba a la derecha.</p>
+          <p id="bienvenida-guardado" class="nota guardado" hidden>Tu cuadro sigue donde lo dejaste.</p>
+        </div>
       </div>
 
       <!-- Dibujos compartidos de los pinceles (madera, metal y cerdas) -->

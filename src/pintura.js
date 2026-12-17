@@ -308,7 +308,7 @@ export const PINCELES = {
   espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 64, aspecto: 0.26, angulo: 0, vida: 1, giro: 0.45, cadaCerda: 3, nitidez: 0.9, fuerza: 0.5, arrastre: 1.5 },
 };
 
-export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null } = {}) {
+export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alModificar = null } = {}) {
   // Cuántas cerdas caben a lo largo de cada pincel.
   for (const c of Object.values(PINCELES)) c.cerdas = Math.min(30, Math.max(5, Math.round(c.tamano / c.cadaCerda)));
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
@@ -448,6 +448,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       gl.deleteTexture(texPintura);
       gl.deleteTexture(texAltura);
     }
+    // Los pasos de deshacer y rehacer también se acomodan al tamaño nuevo.
+    for (const paso of [...pilaDeshacer, ...pilaRehacer]) redimensionarPaso(paso, w, h);
     if (texLuz) gl.deleteTexture(texLuz);
     if (texCopiaPintura) gl.deleteTexture(texCopiaPintura);
     if (texCopiaAltura) gl.deleteTexture(texCopiaAltura);
@@ -682,6 +684,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       pedirDibujo();
     }
     trazos.delete(id);
+    if (t) alModificar?.();
   }
 
   function volcarEstampas() {
@@ -712,6 +715,285 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     if (PINCELES[nombre]) pincelActual = PINCELES[nombre]; // los trazos ya empezados siguen con el suyo
   }
 
+
+  // ---- Deshacer y rehacer ----
+  // Antes de cada trazo se guarda una copia (color + altura) del cuadro, en la GPU. Deshacer vuelve a esa copia
+  // y guarda el estado actual para poder rehacer. Se guardan pocos pasos para no gastar la memoria de un celular.
+  const fboPaso = gl.createFramebuffer();
+  const fboAux = gl.createFramebuffer();
+  const MEMORIA_HISTORIAL = 120e6; // bytes de GPU para el historial (color 4 B + altura 2 B por píxel)
+  const pilaDeshacer = [];
+  const pilaRehacer = [];
+
+  function pasosMaximos() {
+    return Math.max(6, Math.min(30, Math.floor(MEMORIA_HISTORIAL / (ancho * alto * 6))));
+  }
+
+  function avisarHistorial() {
+    alCambiarHistorial?.({ puedeDeshacer: pilaDeshacer.length > 0, puedeRehacer: pilaRehacer.length > 0 });
+  }
+
+  function nuevoPaso() {
+    return { color: crearTextura(fmtColor, ancho, alto), altura: crearTextura(fmtAltura, ancho, alto), w: ancho, h: alto };
+  }
+
+  function borrarPaso(paso) {
+    gl.deleteTexture(paso.color);
+    gl.deleteTexture(paso.altura);
+  }
+
+  // Copia color y altura entre dos framebuffers del mismo tamaño (una pasada por textura).
+  function copiarEntre(origen, destino, w, h) {
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, origen);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destino);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    // Los framebuffers recuerdan sus salidas: se dejan como las usa el resto del programa.
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, destino);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, origen);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  }
+
+  function conectarPaso(paso) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboPaso);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, paso.color, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, paso.altura, 0);
+  }
+
+  function copiaDelCuadro() {
+    volcarEstampas(); // lo que el pincel aún no escribió entra en la copia
+    const paso = nuevoPaso();
+    conectarPaso(paso);
+    copiarEntre(fbo, fboPaso, ancho, alto);
+    return paso;
+  }
+
+  function poner(paso) {
+    conectarPaso(paso);
+    copiarEntre(fboPaso, fbo, ancho, alto);
+    zona = null;
+    luz(0, 0, ancho, alto);
+    pedirDibujo();
+  }
+
+  // Al cambiar el tamaño de la ventana, cada copia se acomoda igual que el cuadro (pegada arriba a la izquierda).
+  function redimensionarPaso(paso, w, h) {
+    if (paso.w === w && paso.h === h) return;
+    const color = crearTextura(fmtColor, w, h);
+    const altura = crearTextura(fmtAltura, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboAux);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, altura, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.viewport(0, 0, w, h);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.useProgram(progCopia);
+    gl.bindVertexArray(vaoVacio);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, paso.color);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, paso.altura);
+    gl.uniform1i(uCopia.uOrigen, 0);
+    gl.uniform1i(uCopia.uOrigenAltura, 1);
+    gl.uniform2f(uCopia.uResNueva, w, h);
+    gl.uniform2f(uCopia.uResVieja, paso.w, paso.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    borrarPaso(paso);
+    paso.color = color;
+    paso.altura = altura;
+    paso.w = w;
+    paso.h = h;
+  }
+
+  // Se llama justo antes de cambiar el cuadro (un trazo nuevo, lienzo nuevo).
+  function guardarPaso() {
+    pilaDeshacer.push(copiaDelCuadro());
+    while (pilaDeshacer.length > pasosMaximos()) borrarPaso(pilaDeshacer.shift());
+    for (const p of pilaRehacer.splice(0)) borrarPaso(p);
+    avisarHistorial();
+  }
+
+  function deshacer() {
+    if (!pilaDeshacer.length) return false;
+    pilaRehacer.push(copiaDelCuadro());
+    const paso = pilaDeshacer.pop();
+    poner(paso);
+    borrarPaso(paso);
+    avisarHistorial();
+    alModificar?.();
+    return true;
+  }
+
+  function rehacer() {
+    if (!pilaRehacer.length) return false;
+    pilaDeshacer.push(copiaDelCuadro());
+    const paso = pilaRehacer.pop();
+    poner(paso);
+    borrarPaso(paso);
+    avisarHistorial();
+    alModificar?.();
+    return true;
+  }
+
+  // Lienzo en blanco. Se puede deshacer.
+  function lienzoNuevo() {
+    guardarPaso();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, ancho, alto);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    zona = null;
+    luz(0, 0, ancho, alto);
+    pedirDibujo();
+    alModificar?.();
+  }
+
+  // ---- Guardar: PNG y estado para el guardado automático ----
+
+  // Pone al día lo pendiente (trazos y luz) para que lo que se lee sea lo que se ve.
+  function ponerAlDia() {
+    volcarEstampas();
+    if (zona) {
+      luz(zona.x0, zona.y0, zona.x1, zona.y1);
+      zona = null;
+    }
+  }
+
+  // La imagen del cuadro tal como se ve (con relieve y luz), sin los botones. Devuelve una promesa con un Blob PNG.
+  function exportarPNG() {
+    ponerAlDia();
+    const w = ancho;
+    const h = alto;
+    const crudo = new Uint8Array(w * h * 4);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboLuz);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, crudo);
+    // WebGL lee de abajo hacia arriba; una imagen va de arriba hacia abajo.
+    const datos = new Uint8ClampedArray(w * h * 4);
+    const fila = w * 4;
+    for (let y = 0; y < h; y++) datos.set(crudo.subarray((h - 1 - y) * fila, (h - y) * fila), y * fila);
+    const hoja = document.createElement('canvas');
+    hoja.width = w;
+    hoja.height = h;
+    hoja.getContext('2d').putImageData(new ImageData(datos, w, h), 0, 0);
+    return new Promise((resolver, rechazar) => {
+      hoja.toBlob((b) => (b ? resolver(b) : rechazar(new Error('No se pudo crear el PNG'))), 'image/png');
+    });
+  }
+
+  // Decimales de 32 bits a 16 bits (la altura se guarda en la mitad de espacio).
+  const _f = new Float32Array(1);
+  const _u = new Uint32Array(_f.buffer);
+  function aMedio(f) {
+    const salida = new Uint16Array(f.length);
+    for (let i = 0; i < f.length; i++) {
+      _f[0] = f[i];
+      const x = _u[0];
+      const signo = (x >>> 16) & 0x8000;
+      const e = ((x >>> 23) & 0xff) - 112;
+      const m = x & 0x7fffff;
+      let r;
+      if (e >= 31) r = signo | 0x7c00;
+      else if (e <= 0) r = e < -10 ? signo : signo | ((m | 0x800000) >> (14 - e));
+      else r = signo | (e << 10) | (m >> 13);
+      salida[i] = r;
+    }
+    return salida;
+  }
+
+  // Todo el cuadro (color y altura) para guardarlo en el navegador.
+  function leerEstado() {
+    volcarEstampas();
+    const w = ancho;
+    const h = alto;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    const colorCrudo = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, colorCrudo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    let altura;
+    if (flotante) {
+      // Cada aparato acepta una forma distinta de leer decimales: se usa la que dice el propio aparato.
+      const fmt = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT);
+      const tipo = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE);
+      if (fmt === gl.RED && tipo === gl.HALF_FLOAT) {
+        altura = new Uint16Array(w * h);
+        gl.readPixels(0, 0, w, h, gl.RED, gl.HALF_FLOAT, altura);
+      } else if (fmt === gl.RED && tipo === gl.FLOAT) {
+        const f = new Float32Array(w * h);
+        gl.readPixels(0, 0, w, h, gl.RED, gl.FLOAT, f);
+        altura = aMedio(f);
+      } else {
+        // RGBA con decimales siempre se puede leer; se queda solo con el canal rojo.
+        const f4 = new Float32Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, f4);
+        const f = new Float32Array(w * h);
+        for (let i = 0; i < f.length; i++) f[i] = f4[i * 4];
+        altura = aMedio(f);
+      }
+    } else {
+      altura = new Uint8Array(w * h);
+      gl.readPixels(0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, altura);
+    }
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    return { ancho: w, alto: h, flotante, color: colorCrudo, altura };
+  }
+
+  // Pone un cuadro guardado (de leerEstado) sobre el lienzo. Si la ventana es de otro tamaño, queda pegado arriba a la izquierda.
+  function cargarEstado(est) {
+    if (!est?.color || est.color.length !== est.ancho * est.alto * 4) return false;
+    const tColor = crearTextura(fmtColor, est.ancho, est.alto);
+    const tAltura = crearTextura(fmtAltura, est.ancho, est.alto);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.bindTexture(gl.TEXTURE_2D, tColor);
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmtColor.interno, est.ancho, est.alto, 0, fmtColor.formato, fmtColor.tipo, est.color);
+    // Si el aparato cambió de 16 a 8 bits de altura (o al revés), el relieve se empieza liso.
+    if (est.altura && est.flotante === flotante && est.altura.length === est.ancho * est.alto) {
+      gl.bindTexture(gl.TEXTURE_2D, tAltura);
+      gl.texImage2D(gl.TEXTURE_2D, 0, fmtAltura.interno, est.ancho, est.alto, 0, fmtAltura.formato, fmtAltura.tipo, est.altura);
+    }
+    estampas = [];
+    for (const t of trazos.values()) t.resto = 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, ancho, alto);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(progCopia);
+    gl.bindVertexArray(vaoVacio);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tColor);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, tAltura);
+    gl.uniform1i(uCopia.uOrigen, 0);
+    gl.uniform1i(uCopia.uOrigenAltura, 1);
+    gl.uniform2f(uCopia.uResNueva, ancho, alto);
+    gl.uniform2f(uCopia.uResVieja, est.ancho, est.alto);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.deleteTexture(tColor);
+    gl.deleteTexture(tAltura);
+    for (const p of [...pilaDeshacer.splice(0), ...pilaRehacer.splice(0)]) borrarPaso(p);
+    avisarHistorial();
+    zona = null;
+    luz(0, 0, ancho, alto);
+    pedirDibujo();
+    return true;
+  }
+
   // ---- Dibujo en pantalla (solo cuando hay cambios) ----
   let pendiente = false;
   function pedirDibujo() {
@@ -739,6 +1021,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   return {
     empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel, cargarPincel,
+    guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, leerEstado, cargarEstado,
     reserva: () => reserva,
     pincel: () => pincelActual.forma,
     estadistica,

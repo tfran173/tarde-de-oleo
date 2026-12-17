@@ -166,7 +166,7 @@ html, body {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: var(--ph);
+  height: var(--alto-pinceles, var(--ph));
   padding: 0 4px;
 }
 #pinceles::after { /* frente de la bandeja: tapa la base de los mangos */
@@ -195,9 +195,9 @@ html, body {
   border-radius: 12px;
 }
 #pinceles .pincel svg {
-  width: calc((var(--ph) - 14px) * 0.262);
+  width: calc((var(--alto-pinceles, var(--ph)) - 14px) * 0.262);
   min-width: 34px;
-  height: calc(var(--ph) - 14px);
+  height: calc(var(--alto-pinceles, var(--ph)) - 14px);
   overflow: visible;
   transform-origin: 50% 100%;
   transition: transform 0.3s ease, filter 0.3s ease;
@@ -361,27 +361,169 @@ html, body {
   #pista { top: calc(clamp(14px, 3vmin, 30px) + 56px); }
 }
 
-/* Celular en vertical: la mesa ocupa el ancho de abajo */
+/* Celular en vertical: la mesa ocupa el ancho de abajo. La paleta usa casi todo el ancho (diez colores necesitan
+   bolitas del tamaño de un dedo); los pinceles y la ayuda de trazo van debajo, cada uno en su fila. En
+   pantallas bajitas la paleta se achica un poco para dejar lienzo a la vista. */
 @media (max-width: 640px) {
   #mesa {
     --margen: 8px;
-    --pw: clamp(170px, calc(100vw - 232px), 300px);
+    --pw: clamp(210px, min(calc(100vw - 32px), 44dvh), 300px);
+    --alto-pinceles: clamp(96px, 14dvh, 120px);
     right: var(--margen);
     padding: 6px 8px 8px;
   }
-  #mesa-cuerpo { grid-template-columns: auto 1fr; gap: 6px 8px; }
-  #pinceles .pincel { width: 48px; }
+  #mesa-cuerpo { grid-template-columns: 1fr; gap: 4px; }
+  #paleta-caja { justify-self: center; }
+  #pinceles { width: 100%; justify-content: space-around; padding: 0 12px; }
+  #pinceles .pincel { width: 56px; }
   #ayuda { flex-direction: column; align-items: flex-start; gap: 2px; }
-  #mesa .ayuda { padding: 0 10px; }
+  #mesa .ayuda { padding: 0 12px; }
 }
 
 /* Celular acostado: poco alto, así que todo más compacto */
 @media (max-height: 460px) {
-  #mesa { --pw: clamp(150px, 24vw, 220px); gap: 0; }
+  #mesa { --pw: clamp(170px, 27vw, 240px); gap: 0; }
   #mesa-cuerpo { gap: 4px 12px; }
   #mesa-boton, #limpiar, #mesa .ayuda { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   #pista, #mesa button, #pinceles .pincel svg, #mesa-boton .flecha { transition: none; }
+}
+
+/* ---- Barra del cuadro: deshacer, rehacer, guardar imagen, lienzo nuevo (arriba a la izquierda) ---- */
+
+#barra {
+  position: absolute;
+  top: clamp(14px, 3vmin, 30px);
+  left: clamp(14px, 3vmin, 30px);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(46, 42, 38, 0.86);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  -webkit-tap-highlight-color: transparent;
+}
+#barra button {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--crema);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.25s ease, opacity 0.25s ease, transform 0.25s ease;
+}
+#barra button:hover:not(:disabled) { background: rgba(245, 239, 230, 0.1); }
+#barra button:active:not(:disabled) { transform: scale(0.94); }
+#barra button:focus-visible { outline: 2px solid var(--crema); outline-offset: 1px; }
+#barra button:disabled { opacity: 0.32; cursor: default; }
+#barra svg { width: 24px; height: 24px; fill: none; stroke: var(--crema); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#barra svg rect { fill: rgba(245, 239, 230, 0.12); }
+
+/* Aviso suave (guardado, lienzo nuevo...) */
+#toast {
+  position: absolute;
+  left: 50%;
+  top: clamp(20px, 5vmin, 44px); /* en el mismo lugar que la pista: mientras hay un aviso, la pista se aparta */
+  transform: translate(-50%, -6px);
+  margin: 0;
+  max-width: calc(100% - 24px);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(46, 42, 38, 0.9);
+  color: var(--crema);
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+#toast.visible { opacity: 1; transform: translate(-50%, 0); }
+#marco:has(#toast.visible) #pista { opacity: 0; }
+
+/* ---- Bienvenida ---- */
+
+#bienvenida {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(196, 122, 90, 0.2), rgba(46, 42, 38, 0) 62%),
+    rgba(46, 42, 38, 0.95);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: opacity 0.7s ease, visibility 0s linear 0.7s;
+}
+#bienvenida.cerrada { opacity: 0; visibility: hidden; pointer-events: none; }
+
+#bienvenida .tarjeta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 440px;
+  text-align: center;
+  animation: entrada 0.9s ease both;
+}
+#bienvenida.cerrada .tarjeta { transform: translateY(-8px); transition: transform 0.7s ease; }
+@keyframes entrada { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.gota-grande { width: 54px; height: 62px; margin-bottom: 14px; }
+.gota-grande path { fill: var(--terracota); }
+.gota-grande .brillo-gota { fill: none; stroke: rgba(255, 244, 232, 0.65); stroke-width: 2.4; stroke-linecap: round; }
+
+#bienvenida h1 {
+  margin: 0;
+  font-weight: normal;
+  font-size: clamp(2.2rem, 9vw, 3.4rem);
+  letter-spacing: 0.03em;
+  color: var(--crema);
+}
+#bienvenida .lema { margin: 8px 0 30px; font-size: 1.1rem; font-style: italic; color: rgba(245, 239, 230, 0.78); }
+
+#empezar {
+  appearance: none;
+  font: inherit;
+  font-size: 1.15rem;
+  letter-spacing: 0.03em;
+  min-height: 56px;
+  padding: 0 38px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--terracota);
+  color: #2e2a26;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.25s ease, background 0.25s ease, opacity 0.4s ease;
+}
+#empezar:hover:not(:disabled) { background: #d28a6a; transform: translateY(-1px); }
+#empezar:active:not(:disabled) { transform: scale(0.97); }
+#empezar:focus-visible { outline: 3px solid var(--crema); outline-offset: 3px; }
+#empezar:disabled { opacity: 0.55; cursor: progress; }
+
+#bienvenida .nota { margin: 22px 0 0; font-size: 0.9rem; line-height: 1.45; color: rgba(245, 239, 230, 0.6); }
+#bienvenida .nota.guardado { margin-top: 8px; color: rgba(245, 239, 230, 0.8); }
+
+/* Celular en vertical: la barra y el sonido caben en una sola fila (con 360 px de ancho) */
+@media (max-width: 640px) {
+  #volumen { width: 72px; }
+  #toast { top: calc(clamp(14px, 3vmin, 30px) + 56px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #bienvenida, #bienvenida .tarjeta, #toast, #barra button, #empezar { transition: none; animation: none; }
 }

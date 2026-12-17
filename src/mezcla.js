@@ -21,6 +21,10 @@ export const COLORES = [
   { id: 'ultramar', nombre: 'Azul ultramar', hex: '#1F2E8C' },
   { id: 'verde', nombre: 'Verde vejiga', hex: '#4B6A28' },
   { id: 'tierra', nombre: 'Tierra sombra tostada', hex: '#4A2E1C' },
+  // Los dos difíciles (pedido de Tomas). Ni el negro ni el gris son puros: así spectral.js los mezcla
+  // como tubos de verdad (negro + amarillo = verde oliva, gris de Payne + blanco = azul grisáceo claro).
+  { id: 'negro', nombre: 'Negro marfil', hex: '#1B1A19' },
+  { id: 'gris', nombre: 'Gris de Payne', hex: '#5D6670' },
 ];
 
 export function hexDe(color) {

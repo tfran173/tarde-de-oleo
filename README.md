@@ -3,7 +3,7 @@
 Una app web para pintar al óleo sin apuro. Funciona en PC y en Android con Chrome, sin instalar nada.
 Hecha para mí y mis amigos. El plan completo está en [PLAN.md](PLAN.md).
 
-> Estado: **Etapa 4 de 7** — paleta de madera con mezcla de colores como pintura real, pinceles (redondo, plano y espátula), presión del lápiz y ayuda de trazo (apagado, suave, fuerte).
+> Estado: **Etapa 6 de 7** — paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), pinceles (redondo, plano y espátula), sonidos, pantalla de bienvenida, deshacer y rehacer, guardar como PNG y guardado automático en el navegador.
 
 ## Cómo abrirla en tu PC
 
