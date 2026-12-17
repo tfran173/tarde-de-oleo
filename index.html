@@ -10,33 +10,103 @@
   <body>
     <main id="marco">
       <canvas id="lienzo"></canvas>
-      <p id="pista">Pinta con el mouse, el dedo o el lápiz</p>
+      <p id="pista">Carga el pincel en la paleta y empieza a pintar</p>
 
-      <!-- Selector sencillo (la paleta de madera llega en la etapa 4) -->
-      <section id="panel" aria-label="Pinceles y ayuda de trazo">
-        <div class="grupo" role="group" aria-label="Pincel">
-          <button type="button" class="pincel" data-pincel="redondo" aria-pressed="true" aria-label="Pincel redondo">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="9" /></svg>
-            <span>Redondo</span>
-          </button>
-          <button type="button" class="pincel" data-pincel="plano" aria-pressed="false" aria-label="Pincel plano">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="11" width="24" height="10" rx="2" transform="rotate(-35 16 16)" /></svg>
-            <span>Plano</span>
-          </button>
-          <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 23 L20 8 L26 14 L11 29 Z" /></svg>
-            <span>Espátula</span>
+      <!-- Mesa de trabajo: paleta de madera, pinceles y ayuda de trazo -->
+      <aside id="mesa" class="abierta" aria-label="Paleta, pinceles y ayuda de trazo">
+        <div id="mesa-cabecera">
+        <button type="button" id="mesa-boton" aria-expanded="true" aria-controls="mesa-cuerpo">
+          <span class="gota" aria-hidden="true"></span>
+          <span id="mesa-texto">Paleta</span>
+          <svg viewBox="0 0 12 12" class="flecha" aria-hidden="true"><path d="M2 4.5 L6 8.5 L10 4.5" /></svg>
+        </button>
+        <button type="button" id="limpiar" aria-label="Limpiar la zona de mezcla de la paleta">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M9 7 V5 H15 V7 M7 7 L8 20 H16 L17 7" /></svg>
+            <span>Limpiar</span>
           </button>
         </div>
-        <div class="grupo" role="group" aria-label="Ayuda de trazo">
-          <span class="etiqueta">Ayuda de trazo</span>
-          <div class="fila">
-            <button type="button" class="ayuda" data-ayuda="apagado" aria-pressed="false">Apagado</button>
-            <button type="button" class="ayuda" data-ayuda="suave" aria-pressed="true">Suave</button>
-            <button type="button" class="ayuda" data-ayuda="fuerte" aria-pressed="false">Fuerte</button>
+
+        <div id="mesa-cuerpo">
+          <div id="paleta-caja">
+            <canvas id="paleta" aria-label="Paleta de madera: arrastra el pincel por una bolita de color para cargarlo y por el centro para mezclar"></canvas>
+            <div id="paleta-botones" role="group" aria-label="Colores base"></div>
+          </div>
+
+          <div id="pinceles" role="group" aria-label="Pincel">
+            <button type="button" class="pincel" data-pincel="redondo" aria-pressed="true" aria-label="Pincel redondo">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path class="cerdas" d="M22 3 C27 12 31 26 31 50 L13 50 C13 26 17 12 22 3 Z" fill="url(#g-cerdas)" />
+                <path class="tinta" d="M22 3 C26 10 29 20 29.8 36 L14.2 36 C15 20 18 10 22 3 Z" />
+                <path d="M19.5 14 L18.6 48 M22 10 L22 49 M24.5 14 L25.4 48" class="hebras" />
+                <path d="M13 50 L31 50 L29.5 84 L14.5 84 Z" fill="url(#g-metal)" />
+                <path d="M13.4 57 L30.6 57 M13.9 61 L30.1 61" class="surco" />
+                <path d="M14.5 84 C13 104 12 120 14 140 C15 152 18 162 22 164 C26 162 29 152 30 140 C32 120 31 104 29.5 84 Z" fill="url(#g-madera)" />
+                <path d="M14 148 C15.5 156 18.5 162 22 164 C25.5 162 28.5 156 30 148 C26 151 18 151 14 148 Z" class="punta-mango" />
+                <path d="M17.2 90 C16 108 15.6 124 17 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Redondo</span>
+            </button>
+            <button type="button" class="pincel" data-pincel="plano" aria-pressed="false" aria-label="Pincel plano">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path class="cerdas" d="M9 12 Q22 5 35 12 L35.5 50 L8.5 50 Z" fill="url(#g-cerdas)" />
+                <path class="tinta" d="M9.3 12.5 Q22 6 34.7 12.5 L34.9 36 L9.1 36 Z" />
+                <path d="M13 12 L12.6 49 M17.5 9.6 L17.3 49 M22 9 L22 49 M26.5 9.6 L26.7 49 M31 12 L31.4 49" class="hebras" />
+                <path d="M8.5 50 L35.5 50 L31 84 L13 84 Z" fill="url(#g-metal)" />
+                <path d="M9 57 L35 57 M10 61.5 L34 61.5" class="surco" />
+                <path d="M13 84 C12 104 12 122 14 140 C15 152 18 162 22 164 C26 162 29 152 30 140 C32 122 32 104 31 84 Z" fill="url(#g-madera)" />
+                <path d="M14 148 C15.5 156 18.5 162 22 164 C25.5 162 28.5 156 30 148 C26 151 18 151 14 148 Z" class="punta-mango" />
+                <path d="M16.6 90 C15.6 108 15.6 124 17 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Plano</span>
+            </button>
+            <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M22 3 C30 12 38 26 36 36 C34 45 28 50 22 53 C16 50 10 45 8 36 C6 26 14 12 22 3 Z" fill="url(#g-acero)" class="hoja" />
+                <path d="M22 8 C22.6 22 22.4 38 22 49" class="nervio" />
+                <path d="M22 52 C22 60 28 62 28 68 C28 73 22 74 22 80" class="cuello" />
+                <path d="M16.5 80 L27.5 80 L26.5 92 L17.5 92 Z" fill="url(#g-metal)" />
+                <path d="M16.9 84 L27.1 84" class="surco" />
+                <path d="M17.5 92 C16 108 14.5 122 15.5 140 C16.5 152 18.5 162 22 164 C25.5 162 27.5 152 28.5 140 C29.5 122 28 108 26.5 92 Z" fill="url(#g-madera)" />
+                <path d="M15.6 148 C16.6 156 19 162 22 164 C25 162 27.4 156 28.4 148 C25 151 19 151 15.6 148 Z" class="punta-mango" />
+                <path d="M19 98 C18 112 17.6 126 18.4 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Espátula</span>
+            </button>
+          </div>
+
+          <div id="ayuda" role="group" aria-label="Ayuda de trazo">
+            <span class="etiqueta">Ayuda de trazo</span>
+            <div class="fila">
+              <button type="button" class="ayuda" data-ayuda="apagado" aria-pressed="false">Apagado</button>
+              <button type="button" class="ayuda" data-ayuda="suave" aria-pressed="true">Suave</button>
+              <button type="button" class="ayuda" data-ayuda="fuerte" aria-pressed="false">Fuerte</button>
+            </div>
           </div>
         </div>
-      </section>
+        <p id="aviso" class="solo-lectores" role="status" aria-live="polite"></p>
+      </aside>
+
+      <!-- Dibujos compartidos de los pinceles (madera, metal y cerdas) -->
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="g-madera" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#9C7850" /><stop offset="0.32" stop-color="#DDBC91" />
+            <stop offset="0.62" stop-color="#C9A57B" /><stop offset="1" stop-color="#8F6D47" />
+          </linearGradient>
+          <linearGradient id="g-metal" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#85807A" /><stop offset="0.3" stop-color="#EFEBE4" />
+            <stop offset="0.55" stop-color="#C2BEB6" /><stop offset="1" stop-color="#6F6A64" />
+          </linearGradient>
+          <linearGradient id="g-cerdas" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#C9B58E" /><stop offset="0.5" stop-color="#EADDC0" />
+            <stop offset="1" stop-color="#B5A07A" />
+          </linearGradient>
+          <linearGradient id="g-acero" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#F7F6F3" /><stop offset="0.5" stop-color="#C9C6BF" />
+            <stop offset="1" stop-color="#8E8A84" />
+          </linearGradient>
+        </defs>
+      </svg>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>
