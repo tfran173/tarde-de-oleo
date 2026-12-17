@@ -1,9 +1,10 @@
-// Tarde de Óleo — Etapa 1: lienzo con textura de tela y un pincel simple.
+// Tarde de Óleo — Etapa 2: lienzo con tela y un pincel que deja pintura con relieve.
 //
 // Cómo funciona (versión corta):
-//  1. La pintura vive en una textura de WebGL ("capa de pintura") del mismo tamaño que la pantalla.
-//  2. Cada vez que mueves el mouse/dedo, "estampamos" círculos suaves sobre esa textura.
-//  3. En cada cuadro, un shader dibuja la tela de lino y pone la pintura encima.
+//  1. La pintura vive en dos texturas de WebGL del tamaño de la pantalla: el color y la altura.
+//  2. Cada vez que mueves el mouse/dedo, "estampamos" círculos con marcas de cerdas en las dos.
+//  3. Un shader de luz convierte la altura en relieve (brillo y sombra), pero solo en la
+//     zona recién pintada, para que vaya fluido también en un celular de gama media.
 
 import { crearPintura } from './pintura.js';
 
@@ -12,7 +13,7 @@ const pista = document.getElementById('pista');
 
 // Color de prueba de esta etapa (terracota suave). En la etapa 4 vendrá de la paleta.
 const COLOR_PINCEL = '#C47A5A';
-const TAMANO_PINCEL = 18; // píxeles CSS
+const TAMANO_PINCEL = 26; // píxeles CSS
 
 let pintura;
 try {
@@ -22,6 +23,8 @@ try {
   pista.textContent = 'Este navegador no soporta WebGL 2. Prueba con Chrome actualizado.';
   throw err;
 }
+
+if (import.meta.env.DEV) window.__pintura = pintura; // solo para pruebas en desarrollo
 
 // ---- Entrada: Pointer Events (mouse, dedo y lápiz con la misma API) ----
 

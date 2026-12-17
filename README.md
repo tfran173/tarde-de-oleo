@@ -3,7 +3,7 @@
 Una app web para pintar al óleo sin apuro. Funciona en PC y en Android con Chrome, sin instalar nada.
 Hecha para mí y mis amigos. El plan completo está en [PLAN.md](PLAN.md).
 
-> Estado: **Etapa 1 de 7** — lienzo de tela y un pincel simple.
+> Estado: **Etapa 2 de 7** — lienzo de tela y pincel con relieve de óleo (brillo y sombra).
 
 ## Cómo abrirla en tu PC
 

@@ -34,7 +34,7 @@ Una etapa por conversación.
 | # | Etapa | Estado |
 | --- | --- | --- |
 | 1 | Base del proyecto | ✅ Hecha |
-| 2 | Relieve de óleo | ⬜ Pendiente |
+| 2 | Relieve de óleo | ✅ Hecha |
 | 3 | Pinceles | ⬜ Pendiente |
 | 4 | Paleta de madera | ⬜ Pendiente |
 | 5 | Sonidos | ⬜ Pendiente |
@@ -45,7 +45,7 @@ Una etapa por conversación.
 Proyecto con Vite, lienzo a pantalla completa con textura de tela y un pincel simple que pinta un color con mouse o dedo.
 **Prueba:** pintar líneas de un color en el PC.
 
-### 2. Relieve de óleo
+### 2. Relieve de óleo ✅
 Capa de altura y shader de luz (normal mapping).
 **Prueba:** trazos gruesos con brillo y sombra.
 
@@ -84,3 +84,23 @@ Prueba en Android y publicación en GitHub Pages.
 - Sin relieve, sonido, deshacer ni guardado todavía.
 - spectral.js aún no está instalado; se añade en la etapa 4.
 - Si se cambia el tamaño de la ventana a algo más pequeño, la pintura que queda fuera se recorta (no se recupera al agrandar).
+
+## Registro de la etapa 2
+
+**Hecho**
+- Capa de altura (`texAltura`, 16 bits): cuánta pintura hay en cada punto. Cada estampa del pincel escribe color y altura a la vez.
+- Un trazo cargado sube la altura; los costados dejan un reborde y entre cerdas quedan surcos (cada cerda tiene su propia altura y su borde irregular).
+- La carga baja suave al avanzar: el trazo empieza grueso y termina más seco (con cerdas que dejan de pintar). Es provisional; la carga real llega en la etapa 3.
+- Las cerdas siguen la dirección del trazo (se suaviza para que un temblor no las gire).
+- Shader de luz con normal mapping: la normal sale de la altura de los vecinos. Luz desde arriba a la izquierda, brillo húmedo (más fuerte donde hay más pintura) y sombra proyectada corta.
+- Fluidez: la luz se recalcula solo en la zona recién pintada (con scissor) y se guarda en una textura (`texLuz`) que se copia a la pantalla. En la prueba, un trazo iluminó cerca de 0,6 % de la pantalla por cuadro.
+- Al cambiar el tamaño de la ventana se conservan color y altura.
+- Pincel de prueba un poco más grande (26 px) para que se aprecie el relieve.
+- Probado en Chrome (headless, PC): trazos con relieve, brillo y sombra; cruces de trazos; toque suelto; redimensionar; consola sin errores.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7). La fluidez en gama media está pensada pero sin medir en un aparato real.
+- Si el celular no admite texturas de 16 bits (`EXT_color_buffer_float`), la altura baja a 8 bits y el relieve se ve menos fino.
+- Pinturas gruesas sobre otras no se mezclan ni se arrastran (la espátula y la mezcla llegan en las etapas 3 y 4).
+- Pequeñas ondas finas a lo largo del trazo (por el paso entre estampas); se puede pulir con el pincel real de la etapa 3.
+- Sin sonido, deshacer ni guardado todavía.
