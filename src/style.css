@@ -1,0 +1,56 @@
+:root {
+  --fondo: #2e2a26;
+  --lino: #efe8dc;
+  --madera: #c9a57b;
+  --crema: #f5efe6;
+  --terracota: #c47a5a;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--fondo);
+  color: var(--crema);
+  font-family: Georgia, 'Times New Roman', serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+#marco {
+  position: fixed;
+  inset: 0;
+  padding: clamp(8px, 2vmin, 24px);
+}
+
+#lienzo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--lino);
+  border-radius: 3px;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.45);
+  touch-action: none; /* el dedo pinta en vez de hacer scroll o zoom */
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#pista {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(20px, 5vmin, 44px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(46, 42, 38, 0.72);
+  color: var(--crema);
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  transition: opacity 1.2s ease;
+}
+
+#pista.oculta { opacity: 0; }
