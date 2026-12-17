@@ -40,7 +40,7 @@ html, body {
 #pista {
   position: absolute;
   left: 50%;
-  bottom: clamp(20px, 5vmin, 44px);
+  top: clamp(20px, 5vmin, 44px);
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 18px;
@@ -54,3 +54,93 @@ html, body {
 }
 
 #pista.oculta { opacity: 0; }
+
+/* ---- Selector de pincel y ayuda de trazo ---- */
+
+#panel {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(18px, 4vmin, 36px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 10px 22px;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 10px 16px;
+  border-radius: 20px;
+  background: rgba(46, 42, 38, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#panel .grupo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+#panel .grupo:first-child { flex-direction: row; gap: 6px; }
+#panel .fila { display: flex; gap: 4px; }
+
+#panel .etiqueta {
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  color: rgba(245, 239, 230, 0.7);
+}
+
+#panel button {
+  appearance: none;
+  font: inherit;
+  color: var(--crema);
+  background: transparent;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+#panel button:hover { background: rgba(245, 239, 230, 0.08); }
+#panel button:focus-visible { outline: 2px solid var(--crema); outline-offset: 2px; }
+
+#panel button[aria-pressed='true'] {
+  background: rgba(196, 122, 90, 0.28);
+  border-color: var(--terracota);
+}
+
+#panel .pincel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 62px;
+  min-height: 56px;
+  padding: 6px 8px 4px;
+  font-size: 0.78rem;
+}
+
+#panel .pincel svg { width: 28px; height: 28px; fill: var(--crema); }
+
+#panel .ayuda {
+  min-height: 44px;
+  padding: 0 13px;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 480px) {
+  #panel { padding: 8px 10px; gap: 8px 14px; }
+  #panel .pincel { min-width: 56px; }
+  #panel .ayuda { padding: 0 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pista, #panel button { transition: none; }
+}

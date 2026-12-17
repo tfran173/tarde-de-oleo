@@ -35,7 +35,7 @@ Una etapa por conversación.
 | --- | --- | --- |
 | 1 | Base del proyecto | ✅ Hecha |
 | 2 | Relieve de óleo | ✅ Hecha |
-| 3 | Pinceles | ⬜ Pendiente |
+| 3 | Pinceles | ✅ Hecha |
 | 4 | Paleta de madera | ⬜ Pendiente |
 | 5 | Sonidos | ⬜ Pendiente |
 | 6 | Interfaz calmada | ⬜ Pendiente |
@@ -49,8 +49,12 @@ Proyecto con Vite, lienzo a pantalla completa con textura de tela y un pincel si
 Capa de altura y shader de luz (normal mapping).
 **Prueba:** trazos gruesos con brillo y sombra.
 
-### 3. Pinceles
+### 3. Pinceles ✅
 Pincel redondo, plano y espátula; carga de pintura que se gasta; presión del lápiz.
+Un selector sencillo de pincel en pantalla (la paleta llega en la etapa 4).
+**Añadido pedido por Tomas:** "poder dar una asistencia de dibujo para mejorar el trazo". Es un estabilizador de trazo
+que suaviza el temblor de la mano, con un control de tres opciones (apagado, suave, fuerte) y que funciona con mouse, dedo y lápiz.
+**Prueba:** pintar con los tres pinceles, arrastrar pintura con la espátula y comparar una línea temblorosa con la ayuda apagada y en fuerte.
 
 ### 4. Paleta de madera
 8 colores base: blanco titanio, amarillo cadmio, ocre, rojo cadmio, carmín, azul ultramar, verde vejiga, tierra sombra tostada.
@@ -103,4 +107,28 @@ Prueba en Android y publicación en GitHub Pages.
 - Si el celular no admite texturas de 16 bits (`EXT_color_buffer_float`), la altura baja a 8 bits y el relieve se ve menos fino.
 - Pinturas gruesas sobre otras no se mezclan ni se arrastran (la espátula y la mezcla llegan en las etapas 3 y 4).
 - Pequeñas ondas finas a lo largo del trazo (por el paso entre estampas); se puede pulir con el pincel real de la etapa 3.
+- Sin sonido, deshacer ni guardado todavía.
+
+## Registro de la etapa 3
+
+**Hecho**
+- Tres pinceles (`PINCELES` en `src/pintura.js`):
+  - **Redondo**: el de las etapas anteriores.
+  - **Plano**: huella rectangular con un giro fijo y más cerdas; hace una cinta ancha al moverlo de lado y una línea fina al moverlo a lo largo del filo.
+  - **Espátula**: no echa pintura, arrastra la que ya está en el lienzo y la alisa; deja un pequeño reborde en los costados de la hoja. Se calcula en la GPU, una pasada por estampa, leyendo una copia de la zona.
+- Carga de pintura que se gasta: cada pincel arranca cargado y se va secando con lo que recorre (el plano dura menos que el redondo). Provisional: hasta la etapa 4 cada trazo nuevo parte con el pincel lleno.
+- Presión del lápiz: más presión = trazo más ancho y más cargado. Mouse y dedo usan presión fija (tamaño completo).
+- **Ayuda de trazo** (`src/estabilizador.js`): filtro "One Euro". Suaviza fuerte cuando la mano va despacio, que es donde más se nota el temblor, y menos cuando va rápido. Solo mira posición y tiempo, así que sirve igual con mouse, dedo y lápiz.
+  - Tres niveles: apagado, suave (por defecto) y fuerte.
+  - Si la mano se detiene sin soltar, el pincel alcanza al puntero con suavidad; al soltar, el trazo termina justo donde soltaste.
+  - Medido con una línea recta a 400 px/s con temblor de 2 px a 9 Hz: el temblor baja de 1,4 px a 0,7 px (suave) y 0,3 px (fuerte). A cambio el pincel va unos 11 px (suave) o 32 px (fuerte) detrás del puntero mientras se mueve rápido.
+- Selector de pincel y de ayuda abajo en el centro: botones grandes (44 px o más), funcionan con el dedo y ocupan dos filas en pantallas angostas. Lo último elegido se recuerda en el navegador.
+- Probado en Chrome (headless): PC con mouse real y celular emulado (Pixel 7) con dedo y lápiz con presión; los tres pinceles, la espátula sobre trazos gruesos, toque suelto con cada pincel; consola sin errores.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7). Falta medir la fluidez de la espátula en un aparato de gama media (hace un par de copias pequeñas de textura por pasada).
+- La espátula arrastra y aplana, pero no carga pintura propia: si empieza sobre el lienzo vacío, al cruzar un trazo lo corre y lo aclara en vez de llevarse mucho color.
+- El pincel plano tiene un giro fijo (no sigue la dirección del trazo), como un pincel de verdad.
+- No hay control de tamaño: cada pincel tiene el suyo. Se puede sumar en la etapa 6.
+- El color sigue fijo (terracota) hasta la paleta de la etapa 4.
 - Sin sonido, deshacer ni guardado todavía.
