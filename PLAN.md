@@ -36,7 +36,7 @@ Una etapa por conversación.
 | 1 | Base del proyecto | ✅ Hecha |
 | 2 | Relieve de óleo | ✅ Hecha |
 | 3 | Pinceles | ✅ Hecha |
-| 4 | Paleta de madera | ⬜ Pendiente |
+| 4 | Paleta de madera | ✅ Hecha |
 | 5 | Sonidos | ⬜ Pendiente |
 | 6 | Interfaz calmada | ⬜ Pendiente |
 | 7 | Android y publicación | ⬜ Pendiente |
@@ -56,9 +56,10 @@ Un selector sencillo de pincel en pantalla (la paleta llega en la etapa 4).
 que suaviza el temblor de la mano, con un control de tres opciones (apagado, suave, fuerte) y que funciona con mouse, dedo y lápiz.
 **Prueba:** pintar con los tres pinceles, arrastrar pintura con la espátula y comparar una línea temblorosa con la ayuda apagada y en fuerte.
 
-### 4. Paleta de madera
+### 4. Paleta de madera ✅
 8 colores base: blanco titanio, amarillo cadmio, ocre, rojo cadmio, carmín, azul ultramar, verde vejiga, tierra sombra tostada.
 Zona de mezcla con spectral.js; el pincel se carga tocando una mezcla.
+**Añadido pedido por Tomas:** que los pinceles se vean como objetos al lado de la paleta (como en slowbrush.app), en vez de botones abajo, con diseño propio y la ayuda de trazo (apagado, suave, fuerte) todavía cómoda de usar.
 **Prueba:** azul + amarillo = verde.
 
 ### 5. Sonidos
@@ -86,7 +87,7 @@ Prueba en Android y publicación en GitHub Pages.
 - Aún no probado en un Android real (etapa 7). Por ahora el dedo debería funcionar igual.
 - Color fijo (terracota `#C47A5A`) y tamaño fijo: se elegirán con la paleta (etapa 4) y los pinceles (etapa 3).
 - Sin relieve, sonido, deshacer ni guardado todavía.
-- spectral.js aún no está instalado; se añade en la etapa 4.
+- spectral.js aún no está instalado; se añade en la etapa 4 (hecho).
 - Si se cambia el tamaño de la ventana a algo más pequeño, la pintura que queda fuera se recorta (no se recupera al agrandar).
 
 ## Registro de la etapa 2
@@ -131,4 +132,25 @@ Prueba en Android y publicación en GitHub Pages.
 - El pincel plano tiene un giro fijo (no sigue la dirección del trazo), como un pincel de verdad.
 - No hay control de tamaño: cada pincel tiene el suyo. Se puede sumar en la etapa 6.
 - El color sigue fijo (terracota) hasta la paleta de la etapa 4.
+- Sin sonido, deshacer ni guardado todavía.
+
+## Registro de la etapa 4
+
+**Hecho**
+- spectral.js 3.0 (MIT) instalado (`npm install spectral.js`). Mezcla por Kubelka-Munk: azul ultramar + amarillo cadmio da verde (`#60833C` en la prueba), no gris.
+- **Paleta de madera** (`src/paleta.js`): dibujada en un canvas 2D (arce `#C9A57B` con vetas, canto, hueco del pulgar y brillo de barniz). Los 8 colores base son bolitas de pintura con brillo: blanco titanio, amarillo cadmio, ocre, rojo cadmio, carmín, azul ultramar, verde vejiga y tierra sombra tostada (`COLORES` en `src/mezcla.js`).
+- **Zona de mezcla** (`src/mezcla.js`): cuadrícula de 160 x 104 celdas; cada una guarda un color (de spectral.js) y cuánta pintura tiene. Al arrastrar el pincel deja pintura y se lleva un poco de lo que había, así que mezclar es repetir pasadas. Se ve con relieve y sombra suave. La espátula junta y reparte la mezcla sin cargarse. Botón **Limpiar** para vaciarla.
+- **Cargar el pincel**: tocar una bolita lo carga limpio con ese color; pasar arrastrando desde otro lado lo tiñe un poco; pasar por una mezcla se la lleva. El color va al lienzo (`cargarPincel` en `src/pintura.js`; el color ahora viaja en cada estampa, así que dos dedos pueden pintar con colores distintos).
+- **La carga pasa de un trazo al siguiente**: el pincel se va secando mientras pintas (la punta del pincel dibujado se aclara) y se recarga en la paleta. Nunca queda en cero: sigue dejando un trazo seco.
+- **Pinceles como objetos** (en `index.html` y `src/style.css`): mango de madera con barniz y punta terracota, virola de metal con surcos, cerdas (redondo en punta, plano cuadrado) y espátula de acero con cuello curvo. Están en una bandeja de madera junto a la paleta. El elegido sube y brilla; la punta toma el color cargado. Diseño propio, no copia el arte de Slowbrush.
+- **Ayuda de trazo** (Apagado, Suave, Fuerte): sigue con botones de 44 px o más, en una fila bajo la paleta.
+- **Pestaña "Paleta"** para esconder la mesa y pintar con toda la pantalla (se recuerda en el navegador). Con el celular en vertical la mesa ocupa el ancho de abajo; acostado se compacta.
+- Teclado y lectores de pantalla: cada bolita tiene un botón invisible ("Cargar el pincel con ...").
+- Probado en Chrome (headless): PC con mouse, celular emulado (390 x 844 y 844 x 390) con dedo y lápiz con presión; azul + amarillo = verde, cargar cada color, pintar con el color cargado, secado de la carga, los tres pinceles sobre la mezcla, esconder la mesa, teclado; consola sin errores.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7). Falta medir la fluidez de la mezcla en un aparato de gama media (cada paso mezcla unas 130 celdas con spectral.js, medido en ~3 µs por mezcla en el PC).
+- La mezcla vive solo en la pantalla: al recargar la página la paleta vuelve a estar limpia (el guardado automático llega en la etapa 6).
+- Mezclar colores muy distintos en poca cantidad se tarda varias pasadas; es a propósito, como con pintura de verdad.
+- Los bordes de la mezcla se ven un poco escalonados si se mira de muy cerca.
 - Sin sonido, deshacer ni guardado todavía.

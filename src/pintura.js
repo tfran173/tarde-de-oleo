@@ -9,12 +9,14 @@ in vec4 aEstampa;       // x, y, tamano, opacidad
 in vec4 aTrazo;         // dirx, diry, carga, semilla
 in vec4 aForma;         // cos, sin, aspecto, plano
 in vec2 aCerdas;        // cerdas a lo largo, dónde empieza a suavizarse el borde
+in vec3 aColor;         // color de la pintura de este trazo
 uniform vec2 uRes;      // tamaño de la textura en píxeles
 out vec2 vUv;
 out float vOpacidad;
 out vec4 vTrazo;
 out vec4 vForma;
 out vec2 vCerdas;
+out vec3 vColor;
 void main() {
   vec2 u = aForma.xy;
   vec2 v = vec2(-u.y, u.x);
@@ -26,6 +28,7 @@ void main() {
   vTrazo = aTrazo;
   vForma = aForma;
   vCerdas = aCerdas;
+  vColor = aColor;
 }`;
 
 // Cada estampa escribe en DOS texturas a la vez: el color y la altura de la pintura.
@@ -36,7 +39,7 @@ in float vOpacidad;
 in vec4 vTrazo;
 in vec4 vForma;
 in vec2 vCerdas;
-uniform vec3 uColor;
+in vec3 vColor;
 layout(location = 0) out vec4 salidaColor;   // alfa premultiplicado
 layout(location = 1) out vec4 salidaAltura;  // r = altura * alfa
 
@@ -80,7 +83,7 @@ void main() {
   h += reborde * 0.22 * espesor;
   h = clamp(h, 0.0, 1.0);
 
-  vec3 color = uColor * (0.96 + 0.08 * r1);
+  vec3 color = vColor * (0.96 + 0.08 * r1);
   salidaColor = vec4(color * a, a);
   salidaAltura = vec4(h * a, 0.0, 0.0, a);
 }`;
@@ -305,7 +308,7 @@ export const PINCELES = {
   espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 64, aspecto: 0.26, angulo: 0, vida: 1, giro: 0.45, cadaCerda: 3, nitidez: 0.9, fuerza: 0.5, arrastre: 1.5 },
 };
 
-export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } = {}) {
+export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null } = {}) {
   // Cuántas cerdas caben a lo largo de cada pincel.
   for (const c of Object.values(PINCELES)) c.cerdas = Math.min(30, Math.max(5, Math.round(c.tamano / c.cadaCerda)));
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
@@ -322,7 +325,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   const progEspatula = programa(gl, VS_ESPATULA, FS_ESPATULA);
   const progLuz = programa(gl, VS_PANTALLA, FS_LUZ);
   const progCopia = programa(gl, VS_PANTALLA, FS_COPIA);
-  const uPincel = uniformes(gl, progPincel, ['uRes', 'uColor']);
+  const uPincel = uniformes(gl, progPincel, ['uRes']);
   const uEspatula = uniformes(gl, progEspatula, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uArrastre', 'uFuerza']);
   const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr']);
   const uCopia = uniformes(gl, progCopia, ['uOrigen', 'uOrigenAltura', 'uResNueva', 'uResVieja']);
@@ -336,9 +339,9 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   const locEsquina = gl.getAttribLocation(progPincel, 'aEsquina');
   gl.enableVertexAttribArray(locEsquina);
   gl.vertexAttribPointer(locEsquina, 2, gl.FLOAT, false, 0, 0);
-  // Cada estampa: 14 números (x, y, tamaño, opacidad, dirx, diry, carga, semilla,
-  // cos, sin, aspecto, plano, cerdas, nitidez).
-  const FLOATS = 14;
+  // Cada estampa: 17 números (x, y, tamaño, opacidad, dirx, diry, carga, semilla,
+  // cos, sin, aspecto, plano, cerdas, nitidez, r, g, b).
+  const FLOATS = 17;
   const bufEstampas = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
   const locEstampa = gl.getAttribLocation(progPincel, 'aEstampa');
@@ -357,6 +360,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   gl.enableVertexAttribArray(locCerdas);
   gl.vertexAttribPointer(locCerdas, 2, gl.FLOAT, false, FLOATS * 4, 48);
   gl.vertexAttribDivisor(locCerdas, 1);
+  const locColor = gl.getAttribLocation(progPincel, 'aColor');
+  gl.enableVertexAttribArray(locColor);
+  gl.vertexAttribPointer(locColor, 3, gl.FLOAT, false, FLOATS * 4, 56);
+  gl.vertexAttribDivisor(locColor, 1);
   gl.bindVertexArray(null);
 
   // La espátula dibuja un solo rectángulo por pasada (comparte las esquinas).
@@ -497,7 +504,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   }
 
   // ---- Pincel ----
-  const rgb = hexARgb(color);
+  let rgb = hexARgb(color); // color con el que está cargado el pincel (viene de la paleta)
+  let reserva = 1; // cuánta pintura le queda al pincel: 1 recién cargado, 0 casi seco
   const trazos = new Map(); // id -> estado del trazo
   let estampas = []; // lista plana, FLOATS números por estampa
   // Zona tocada desde la última luz (píxeles, y hacia abajo).
@@ -514,10 +522,13 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   }
 
   // La carga se gasta poco a poco al avanzar: el trazo empieza grueso y termina más seco.
-  // Cada trazo nuevo parte con el pincel cargado (hasta que la paleta de la etapa 4 lo recargue).
-  function cargaPara(c, recorrido, p) {
-    const gastada = 1 - Math.exp(-recorrido / c.vida);
-    return (1 - 0.75 * gastada) * (0.65 + 0.35 * p);
+  // Lo que queda del pincel pasa de un trazo al siguiente; se recarga tocando la paleta.
+  function gastadaPara(c, t, recorrido) {
+    const base = 1 - t.reserva0;
+    return base + (1 - base) * (1 - Math.exp(-recorrido / c.vida));
+  }
+  function cargaPara(c, t, recorrido, p) {
+    return (1 - 0.75 * gastadaPara(c, t, recorrido)) * (0.65 + 0.35 * p);
   }
 
   function marcarZona(x, y, radio) {
@@ -542,9 +553,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
     const giro = c.forma === 'plano' ? c.angulo : 0;
     estampas.push(
       x * d, y * d, tam, 1,
-      t.dx, t.dy, cargaPara(c, recorrido, p), t.semilla,
+      t.dx, t.dy, cargaPara(c, t, recorrido, p), t.semilla,
       Math.cos(giro), Math.sin(giro), c.aspecto, c.forma === 'plano' ? 1 : 0,
       c.cerdas, c.nitidez,
+      t.rgb[0], t.rgb[1], t.rgb[2],
     );
     marcarZona(x * d, y * d, tam * 0.5);
   }
@@ -606,7 +618,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   function empezarTrazo(id, pt) {
     // La primera estampa espera a saber hacia dónde va el trazo (para orientar las cerdas).
     trazos.set(id, {
-      x: pt.x, y: pt.y, p: pt.p, resto: 0, recorrido: 0, pincel: pincelActual,
+      x: pt.x, y: pt.y, p: pt.p, resto: 0, recorrido: 0, pincel: pincelActual, rgb, reserva0: reserva, recorridoPintado: 0,
       dx: 1, dy: 0, conDireccion: false, semilla: Math.random() * 100,
     });
   }
@@ -646,10 +658,20 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
     }
     t.resto = dist - (recorrido - paso);
     t.recorrido += dist;
+    if (c.forma !== 'espatula') gastarReserva(t);
     t.x = pt.x;
     t.y = pt.y;
     t.p = pt.p;
     pedirDibujo();
+  }
+
+  // La reserva baja mientras pintas (la espátula no gasta: no lleva pintura).
+  function gastarReserva(t) {
+    const nueva = 1 - gastadaPara(t.pincel, t, t.recorrido);
+    if (Math.abs(nueva - reserva) > 0.004) {
+      reserva = nueva;
+      alCambiarReserva?.(reserva);
+    }
   }
 
   function terminarTrazo(id) {
@@ -671,13 +693,19 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(progPincel);
     gl.uniform2f(uPincel.uRes, ancho, alto);
-    gl.uniform3f(uPincel.uColor, rgb[0], rgb[1], rgb[2]);
     gl.bindVertexArray(vaoPincel);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(estampas), gl.DYNAMIC_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, estampas.length / FLOATS);
     gl.disable(gl.BLEND);
     estampas = [];
+  }
+
+  // La paleta carga el pincel: color nuevo y pincel lleno (o la cantidad que se indique).
+  function cargarPincel(hex, cantidad = 1) {
+    rgb = hexARgb(hex);
+    reserva = Math.max(0, Math.min(1, cantidad));
+    alCambiarReserva?.(reserva);
   }
 
   function fijarPincel(nombre) {
@@ -710,7 +738,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo' } =
   ajustarTamano();
 
   return {
-    empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel,
+    empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel, cargarPincel,
+    reserva: () => reserva,
     pincel: () => pincelActual.forma,
     estadistica,
   };

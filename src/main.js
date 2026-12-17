@@ -1,4 +1,4 @@
-// Tarde de Óleo — Etapa 3: pinceles (redondo, plano y espátula) y ayuda de trazo.
+// Tarde de Óleo — Etapa 4: paleta de madera con mezcla de colores (spectral.js), pinceles y ayuda de trazo.
 //
 // Cómo funciona (versión corta):
 //  1. La pintura vive en dos texturas de WebGL del tamaño de la pantalla: el color y la altura.
@@ -6,15 +6,15 @@
 //  3. Un shader de luz convierte la altura en relieve (brillo y sombra), pero solo en la
 //     zona recién pintada, para que vaya fluido también en un celular de gama media.
 //  4. Entre tu mano y el pincel hay un estabilizador (src/estabilizador.js) que quita el temblor.
+//  5. La paleta (src/paleta.js) mezcla colores como pintura real y le da su color al pincel.
 
 import { crearPintura } from './pintura.js';
 import { crearEstabilizador } from './estabilizador.js';
+import { crearPaleta } from './paleta.js';
+import { COLORES } from './mezcla.js';
 
 const lienzo = document.getElementById('lienzo');
 const pista = document.getElementById('pista');
-
-// Color de prueba (terracota suave). En la etapa 4 vendrá de la paleta.
-const COLOR_PINCEL = '#C47A5A';
 
 // Lo último que elegiste se recuerda en este navegador (si se puede).
 function leer(clave, valido, defecto) {
@@ -29,9 +29,19 @@ function guardar(clave, valor) {
   try { localStorage.setItem(clave, valor); } catch { /* sin almacenamiento: no pasa nada */ }
 }
 
+const mesa = document.getElementById('mesa');
+let paleta = null;
+
 let pintura;
 try {
-  pintura = crearPintura(lienzo, { color: COLOR_PINCEL });
+  // Al pintar, el pincel se va secando: se lo contamos a la paleta y se ve en la punta de los pinceles.
+  pintura = crearPintura(lienzo, {
+    color: COLORES.find((c) => c.id === 'ocre').hex,
+    alCambiarReserva: (r) => {
+      mesa.style.setProperty('--carga', String(0.4 + 0.6 * r));
+      paleta?.fijarCarga(r);
+    },
+  });
 } catch (err) {
   console.error(err);
   pista.textContent = 'Este navegador no soporta WebGL 2. Prueba con Chrome actualizado.';
@@ -128,3 +138,41 @@ function relajar(ahora) {
   }
   if (activos.size) pedirRelajar();
 }
+
+// ---- Paleta de madera ----
+
+const cajaBotones = document.getElementById('paleta-botones');
+const aviso = document.getElementById('aviso');
+const botonesColor = COLORES.map((c) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.setAttribute('aria-label', `Cargar el pincel con ${c.nombre}`);
+  cajaBotones.append(b);
+  return b;
+});
+
+paleta = crearPaleta(document.getElementById('paleta'), botonesColor, {
+  colorInicial: 'ocre',
+  pincel: () => pintura.pincel(),
+  alCargar: (hex, carga) => {
+    // El color y la carga que sale de la paleta pasan al pincel del lienzo.
+    pintura.cargarPincel(hex, carga);
+    mesa.style.setProperty('--tinta', hex);
+  },
+});
+paleta.cargarInicial();
+document.getElementById('limpiar').addEventListener('click', () => {
+  paleta.limpiar();
+  aviso.textContent = 'Zona de mezcla limpia';
+});
+if (import.meta.env.DEV) window.__paleta = paleta;
+
+// Esconder o mostrar la mesa (para pintar con toda la pantalla). Se recuerda en el navegador.
+const botonMesa = document.getElementById('mesa-boton');
+function abrirMesa(abierta) {
+  mesa.classList.toggle('abierta', abierta);
+  botonMesa.setAttribute('aria-expanded', String(abierta));
+  guardar('mesa', abierta ? 'abierta' : 'cerrada');
+}
+botonMesa.addEventListener('click', () => abrirMesa(!mesa.classList.contains('abierta')));
+abrirMesa(leer('mesa', ['abierta', 'cerrada'], 'abierta') === 'abierta');
