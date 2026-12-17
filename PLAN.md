@@ -37,7 +37,7 @@ Una etapa por conversación.
 | 2 | Relieve de óleo | ✅ Hecha |
 | 3 | Pinceles | ✅ Hecha |
 | 4 | Paleta de madera | ✅ Hecha |
-| 5 | Sonidos | ⬜ Pendiente |
+| 5 | Sonidos | ✅ Hecha |
 | 6 | Interfaz calmada | ⬜ Pendiente |
 | 7 | Android y publicación | ⬜ Pendiente |
 
@@ -62,8 +62,9 @@ Zona de mezcla con spectral.js; el pincel se carga tocando una mezcla.
 **Añadido pedido por Tomas:** que los pinceles se vean como objetos al lado de la paleta (como en slowbrush.app), en vez de botones abajo, con diseño propio y la ayuda de trazo (apagado, suave, fuerte) todavía cómoda de usar.
 **Prueba:** azul + amarillo = verde.
 
-### 5. Sonidos
-Roce generado que sigue la velocidad del trazo, ambiente de fondo opcional, volumen.
+### 5. Sonidos ✅
+Roce generado que sigue la velocidad del trazo, ambiente de fondo, botón de silencio y volumen.
+**Prueba:** pintar con los tres pinceles a distinta velocidad y oír cómo cambia; silenciar y subir/bajar el volumen; en Android, el audio arranca con el primer toque.
 
 ### 6. Interfaz calmada
 Pantalla de bienvenida con botón "Empezar a pintar", menús suaves, deshacer/rehacer, guardar PNG,
@@ -154,3 +155,30 @@ Prueba en Android y publicación en GitHub Pages.
 - Mezclar colores muy distintos en poca cantidad se tarda varias pasadas; es a propósito, como con pintura de verdad.
 - Los bordes de la mezcla se ven un poco escalonados si se mira de muy cerca.
 - Sin sonido, deshacer ni guardado todavía.
+
+## Registro de la etapa 5
+
+**Hecho**
+- Todo el sonido se genera en vivo con Web Audio en `src/sonido.js`. No hay archivos de audio (ver "Decisión" abajo).
+- **Roce del pincel**: ruido rosa que pasa por filtros. Cambia con:
+  - **Velocidad del trazo**: mano lenta = susurro grave, mano rápida = más fuerte y más claro. Se mide sobre el pincel real (ya con la ayuda de trazo), no sobre la mano. Si la mano se detiene, el sonido baja y calla en unas décimas de segundo.
+  - **Carga de pintura**: pincel cargado = sonido más redondo y blando; pincel seco = más raspado, más agudo y con más "granos" (el temblor de las cerdas).
+  - **Pincel**: redondo (cálido y suave), plano (más ancho, un susurro de brocha), espátula (raspado más agudo y granulado, sin depender de la carga porque no lleva pintura).
+  - **Presión del lápiz**: más presión, un poco más de volumen.
+  - Un toque suelto (sin arrastrar) deja un golpecito blando. La espátula sola no suena al tocar, como no deja marca.
+  - Con dos dedos a la vez suena el trazo más rápido (una sola voz, para que no se acumule).
+- **Ambiente**: colchón de 4 notas que cambia de acorde cada 20 a 30 segundos con un deslizamiento suave, soplo de aire que sube y baja, y notas sueltas tipo caja de música (escala pentatónica de Re, no chocan con los acordes), con un eco largo y oscuro. Sube despacio al empezar. Como se genera sin parar y nunca se repite, no existe un punto de corte del loop.
+- **Silencio y volumen** (arriba a la derecha): botón de silencio y barra de volumen, ambos de 44 px de alto para el dedo. El volumen sigue una curva (la mitad de la barra suena a la mitad). Si se baja el volumen a 0 el icono muestra silencio; mover la barra hacia arriba quita el silencio. Ambos se recuerdan en el navegador. En silencio el motor de audio se pausa (no gasta batería). Hay un compresor suave al final para cuidar los oídos.
+- **Arranque con el primer toque** (pensado para Android Chrome): el contexto de audio se crea y se reanuda con el primer gesto que Chrome acepta (soltar el dedo, clic, tecla; con mouse desde que aprietas). Se reanuda de nuevo si el sistema lo pausa, y se pausa al esconder la pestaña.
+- Probado en Chrome (headless): PC con mouse y celular emulado (Pixel 7) con dedo. El contexto arranca con el primer toque; el roce sube con la velocidad y se aclara (redondo: de unos 1000 Hz lento a 1600 Hz rápido; plano: 1700 a 2600 Hz; espátula: 2600 a 3300 Hz); calla al soltar; el silencio pausa el motor y el volumen cambia la ganancia; lo guardado se recupera al recargar; ambiente 30 segundos seguidos sin errores (pasa por un cambio de acorde y notas sueltas); consola sin errores. Nivel medido antes del volumen maestro: ambiente cerca de -29 dB, roce de -39 dB (lento) a -23 dB (rápido).
+
+**Decisión: audio generado en vez de Pixabay o Freesound**
+- Esta sesión no tiene salida a pixabay.com ni freesound.org (red restringida), y Freesound además pide cuenta para descargar. Un archivo CC0 sí se puede sumar a mano después (se pondría en `public/` y se cargaría con `fetch` + `decodeAudioData`).
+- El audio generado pesa 0 bytes extra, no tiene licencia que cuidar y no tiene corte de loop.
+
+**Pendiente / a tener en cuenta**
+- **No lo he escuchado con oídos**: no hay salida de audio en esta sesión. Medí nivel y brillo con analizadores, pero el gusto (si el roce es lo bastante suave, si el ambiente relaja) hay que juzgarlo en un aparato real. Los números para ajustar están al principio de `src/sonido.js` (`SONIDO_PINCEL`, `ACORDES`, y las ganancias del ambiente).
+- No probado en un Android real (etapa 7). En Chrome de Android, con el dedo, el primer sonido sale al **levantar** el dedo (el navegador no cuenta apoyar el dedo como gesto), así que el primer trazo de la sesión puede ir sin roce. En la etapa 6, el botón "Empezar a pintar" de la bienvenida arrancará el audio antes del primer trazo.
+- El roce se oye solo mientras se mueve el pincel; no hay sonido de cambiar de pincel ni de cargar la paleta.
+- La espátula suena igual esté sobre pintura o sobre lienzo vacío.
+- Sin deshacer ni guardado todavía.

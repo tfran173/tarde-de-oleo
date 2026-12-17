@@ -1,0 +1,495 @@
+// Tarde de Óleo — Sonido (Etapa 5), todo generado en vivo con Web Audio. No hay archivos de audio.
+//
+// Tres cosas suenan:
+//  1. El roce del pincel: ruido suave que pasa por filtros. Con la mano rápida suena más fuerte y más claro,
+//     con la mano lenta es un susurro. Pintura mojada = sonido más redondo y blando; pincel seco = más raspado
+//     y con "granos". Cada pincel (redondo, plano, espátula) tiene su propia voz.
+//  2. Un ambiente tranquilo: un colchón de acordes lentos, un soplo de aire y notas sueltas tipo caja de música.
+//     Se genera sin parar y nunca se repite, así que no hay un punto donde el loop "corte".
+//  3. Volumen y silencio. Todo pasa por una sola ganancia maestra.
+//
+// Android Chrome (y todos los navegadores) no dejan sonar nada hasta que la persona toca la pantalla. El contexto
+// de audio se crea y se reanuda con el primer gesto que el navegador acepta (soltar el dedo, clic o tecla) y se
+// vuelve a reanudar si el sistema lo pausa (pestaña oculta, llamada, pantalla apagada).
+
+const CURVA = (v) => 0.9 * v * v; // el control es lineal, el oído no: así el volumen medio se siente a la mitad
+
+// Cómo suena cada pincel. centro: frecuencia del roce [lento, rápido] en Hz. q: qué tan angosta es la banda.
+// techo: frecuencia máxima. ganancia: fuerza. vel: velocidad (px/s) con la que llega a ~63 % del volumen.
+// grano: cuánto tiembla el sonido (cerdas). rapidez: qué tan rápido tiembla.
+const SONIDO_PINCEL = {
+  redondo: { centro: [520, 1500], q: 0.8, techo: 3200, ganancia: 1.3, vel: 420, grano: 0.12, rapidez: 1.0 },
+  plano: { centro: [700, 2100], q: 0.5, techo: 4200, ganancia: 1.5, vel: 380, grano: 0.2, rapidez: 1.2 },
+  espatula: { centro: [1300, 3300], q: 2.2, techo: 6200, ganancia: 0.9, vel: 340, grano: 0.5, rapidez: 1.6 },
+};
+
+// ---- Ruido y respuestas de eco, generados una sola vez ----
+
+// Ruido rosa (suave, sin silbidos agudos). El final se mezcla con el principio para que no se oiga el empalme.
+function crearRuido(ctx, segundos) {
+  const n = Math.floor(ctx.sampleRate * segundos);
+  const cruce = Math.floor(ctx.sampleRate * 0.3);
+  const bruto = new Float32Array(n + cruce);
+  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+  for (let i = 0; i < bruto.length; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.99886 * b0 + w * 0.0555179;
+    b1 = 0.99332 * b1 + w * 0.0750759;
+    b2 = 0.969 * b2 + w * 0.153852;
+    b3 = 0.8665 * b3 + w * 0.3104856;
+    b4 = 0.55 * b4 + w * 0.5329522;
+    b5 = -0.7616 * b5 - w * 0.016898;
+    bruto[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+    b6 = w * 0.115926;
+  }
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const datos = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    if (i < cruce) {
+      const k = (i / cruce) * Math.PI * 0.5;
+      datos[i] = bruto[i] * Math.sin(k) + bruto[n + i] * Math.cos(k); // mezcla de potencia constante
+    } else datos[i] = bruto[i];
+  }
+  return buf;
+}
+
+// Temblor lento (para el "grano" de las cerdas): ruido aplastado hacia lo grave, entre -1 y 1.
+function crearTemblor(ctx, segundos) {
+  const n = Math.floor(ctx.sampleRate * segundos);
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let y = 0;
+  // Se recorre dos veces para que el final enlace con el principio sin salto.
+  for (let pasada = 0; pasada < 2; pasada++) {
+    for (let i = 0; i < n; i++) {
+      y += ((Math.random() * 2 - 1) - y) * 0.004;
+      if (pasada === 1) d[i] = y;
+    }
+  }
+  let max = 0;
+  for (let i = 0; i < n; i++) max = Math.max(max, Math.abs(d[i]));
+  for (let i = 0; i < n; i++) d[i] /= max || 1;
+  // Suaviza el empalme del final al principio.
+  const f = Math.floor(n * 0.02);
+  for (let i = 0; i < f; i++) {
+    const k = i / f;
+    d[n - f + i] = d[n - f + i] * (1 - k) + d[i] * k;
+  }
+  return buf;
+}
+
+// Eco largo y oscuro, como una sala grande y blanda.
+function crearEco(ctx, segundos) {
+  const n = Math.floor(ctx.sampleRate * segundos);
+  const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    let y = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      y += ((Math.random() * 2 - 1) - y) * 0.3; // quita agudos
+      d[i] = y * Math.pow(1 - t, 3.2);
+    }
+  }
+  return buf;
+}
+
+// ---- Ambiente: acordes lentos + aire + notas sueltas ----
+
+const ACORDES = [
+  [146.83, 220.0, 329.63, 369.99], // Re mayor con novena
+  [123.47, 185.0, 220.0, 293.66], // Si menor 7
+  [98.0, 146.83, 246.94, 369.99], // Sol mayor 7
+  [110.0, 164.81, 246.94, 277.18], // La con segunda
+];
+const NOTAS = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66]; // escala pentatónica de Re: no choca con ningún acorde
+
+function azar(a, b) {
+  return a + Math.random() * (b - a);
+}
+
+function crearAmbiente(ctx, destino, ruido) {
+  const salida = ctx.createGain();
+  salida.gain.value = 0.0;
+  salida.connect(destino);
+  // Se sube despacio al empezar, para que el ambiente "aparezca" en vez de golpear.
+  salida.gain.setTargetAtTime(0.35, ctx.currentTime, 1.6); // el ambiente va bajito: acompaña, no tapa el roce
+
+  const eco = ctx.createConvolver();
+  eco.buffer = crearEco(ctx, 4.5);
+  const envioEco = ctx.createGain();
+  envioEco.gain.value = 0.9;
+  eco.connect(envioEco).connect(salida);
+
+  // Colchón de acordes: 4 voces, cada una con dos osciladores apenas desafinados y una respiración lenta.
+  const colchon = ctx.createGain();
+  colchon.gain.value = 0.085;
+  colchon.connect(salida);
+  colchon.connect(eco);
+  const voces = ACORDES[0].map((f, i) => {
+    const g = ctx.createGain();
+    g.gain.value = 0.6;
+    const filtro = ctx.createBiquadFilter();
+    filtro.type = 'lowpass';
+    filtro.frequency.value = 1100;
+    const a = ctx.createOscillator();
+    a.type = 'sine';
+    a.frequency.value = f;
+    const b = ctx.createOscillator();
+    b.type = 'triangle';
+    b.frequency.value = f;
+    b.detune.value = 5 + i * 1.5;
+    const gb = ctx.createGain();
+    gb.gain.value = 0.35;
+    a.connect(g);
+    b.connect(gb).connect(g);
+    g.connect(filtro).connect(colchon);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.05 + i * 0.023;
+    const prof = ctx.createGain();
+    prof.gain.value = 0.35;
+    lfo.connect(prof).connect(g.gain);
+    a.start();
+    b.start();
+    lfo.start();
+    return { a, b };
+  });
+
+  // Soplo de aire muy suave que sube y baja despacio.
+  const aire = ctx.createBufferSource();
+  aire.buffer = ruido;
+  aire.loop = true;
+  const aireBanda = ctx.createBiquadFilter();
+  aireBanda.type = 'bandpass';
+  aireBanda.frequency.value = 420;
+  aireBanda.Q.value = 0.5;
+  const aireGan = ctx.createGain();
+  aireGan.gain.value = 0.16;
+  const aireLfo = ctx.createOscillator();
+  aireLfo.frequency.value = 0.037;
+  const aireProf = ctx.createGain();
+  aireProf.gain.value = 0.11;
+  aireLfo.connect(aireProf).connect(aireGan.gain);
+  const aireFrec = ctx.createOscillator();
+  aireFrec.frequency.value = 0.021;
+  const aireFrecProf = ctx.createGain();
+  aireFrecProf.gain.value = 180;
+  aireFrec.connect(aireFrecProf).connect(aireBanda.frequency);
+  aire.connect(aireBanda).connect(aireGan).connect(salida);
+  aireGan.connect(eco);
+  aire.start();
+  aireLfo.start();
+  aireFrec.start();
+
+  // Cambia de acorde cada tanto, deslizando las notas.
+  let acorde = 0;
+  let temporizadorAcorde = 0;
+  function siguienteAcorde() {
+    if (ctx.state === 'running') {
+      acorde = (acorde + 1) % ACORDES.length;
+      const t = ctx.currentTime;
+      voces.forEach((v, i) => {
+        v.a.frequency.setTargetAtTime(ACORDES[acorde][i], t, 3.5);
+        v.b.frequency.setTargetAtTime(ACORDES[acorde][i], t, 3.5);
+      });
+    }
+    temporizadorAcorde = setTimeout(siguienteAcorde, azar(19000, 28000));
+  }
+  temporizadorAcorde = setTimeout(siguienteAcorde, azar(15000, 22000));
+
+  // Notas sueltas, como una caja de música lejana. Muy de vez en cuando.
+  let temporizadorNota = 0;
+  function nota() {
+    if (ctx.state === 'running') {
+      const t = ctx.currentTime + 0.05;
+      const f = NOTAS[Math.floor(Math.random() * NOTAS.length)];
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const o2 = ctx.createOscillator(); // un armónico flojo da el timbre de campanita
+      o2.type = 'sine';
+      o2.frequency.value = f * 2.005;
+      const g2 = ctx.createGain();
+      g2.gain.value = 0.18;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.05, t + 0.025);
+      g.gain.setTargetAtTime(0, t + 0.03, 0.9);
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = azar(-0.6, 0.6);
+      o.connect(g);
+      o2.connect(g2).connect(g);
+      g.connect(pan);
+      pan.connect(salida);
+      pan.connect(eco);
+      o.start(t);
+      o2.start(t);
+      o.stop(t + 6);
+      o2.stop(t + 6);
+    }
+    temporizadorNota = setTimeout(nota, azar(6500, 15000));
+  }
+  temporizadorNota = setTimeout(nota, 4000);
+
+  return {
+    salida,
+    parar() {
+      clearTimeout(temporizadorAcorde);
+      clearTimeout(temporizadorNota);
+    },
+  };
+}
+
+// ---- API ----
+
+export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
+  let ctx = null;
+  let master = null;
+  let voz = null; // cadena del roce del pincel
+  let ambiente = null;
+  let ruido = null;
+  let vol = Math.max(0, Math.min(1, volumen));
+  let mudo = silenciado;
+  let temporizadorSuspender = 0;
+  const trazos = new Map(); // id -> { x, y, v, ultimo, ... }
+  let intervalo = 0;
+  let ultimoTic = 0;
+
+  function iniciar() {
+    if (ctx) return;
+    const Contexto = window.AudioContext || window.webkitAudioContext;
+    if (!Contexto) return;
+    try {
+      ctx = new Contexto({ latencyHint: 'interactive' });
+    } catch {
+      return; // sin audio: la app sigue funcionando en silencio
+    }
+    // Un compresor suave cuida los oídos si todo coincide fuerte a la vez.
+    const compresor = ctx.createDynamicsCompressor();
+    compresor.threshold.value = -18;
+    compresor.knee.value = 24;
+    compresor.ratio.value = 3;
+    compresor.attack.value = 0.02;
+    compresor.release.value = 0.3;
+    compresor.connect(ctx.destination);
+    master = ctx.createGain();
+    master.gain.value = mudo ? 0 : CURVA(vol);
+    master.connect(compresor);
+
+    ruido = crearRuido(ctx, 4);
+    voz = crearVoz();
+    ambiente = crearAmbiente(ctx, master, ruido);
+
+    ctx.addEventListener('statechange', () => {
+      // Si el sistema la pausa (llamada, pantalla apagada), el próximo toque la reanuda.
+      if (ctx.state !== 'running') trazosSilenciar();
+    });
+    if (import.meta.env.DEV) window.__sonidoDepurar = { ctx, master, voz, ambiente };
+  }
+
+  function crearVoz() {
+    const fuente = ctx.createBufferSource();
+    fuente.buffer = ruido;
+    fuente.loop = true;
+    const banda = ctx.createBiquadFilter();
+    banda.type = 'bandpass';
+    banda.frequency.value = 800;
+    banda.Q.value = 0.8;
+    const grano = ctx.createGain(); // se mueve con el temblor: así suenan las cerdas
+    grano.gain.value = 1;
+    const techo = ctx.createBiquadFilter();
+    techo.type = 'lowpass';
+    techo.frequency.value = 3000;
+    techo.Q.value = 0.4;
+    const suelo = ctx.createBiquadFilter();
+    suelo.type = 'highpass';
+    suelo.frequency.value = 160;
+    const salida = ctx.createGain();
+    salida.gain.value = 0;
+    fuente.connect(banda).connect(grano).connect(techo).connect(suelo).connect(salida).connect(master);
+
+    const temblor = ctx.createBufferSource();
+    temblor.buffer = crearTemblor(ctx, 2);
+    temblor.loop = true;
+    const prof = ctx.createGain();
+    prof.gain.value = 0.1;
+    temblor.connect(prof).connect(grano.gain);
+
+    fuente.start();
+    temblor.start();
+    return { banda, grano, techo, salida, temblor, prof };
+  }
+
+  // ---- Gestos: el navegador solo deja sonar tras un toque ----
+
+  function despertar() {
+    if (!ctx) iniciar();
+    if (ctx && ctx.state !== 'running' && !mudo && !document.hidden) ctx.resume().catch(() => {});
+  }
+
+  // Estos gestos cuentan para el navegador. Con el dedo, pointerdown no cuenta (puede ser un desplazamiento):
+  // el primer sonido sale al soltar. Con el mouse sí cuenta desde que aprietas.
+  function gesto(e) {
+    if (e.type === 'pointerdown' && e.pointerType !== 'mouse') return;
+    despertar();
+  }
+  for (const tipo of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
+    document.addEventListener(tipo, gesto, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend().catch(() => {});
+    else if (!mudo) ctx.resume().catch(() => {});
+  });
+
+  // ---- Volumen y silencio ----
+
+  function aplicarMaster() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(master.gain.value, t);
+    master.gain.setTargetAtTime(mudo ? 0 : CURVA(vol), t, 0.06);
+    clearTimeout(temporizadorSuspender);
+    if (mudo) {
+      // En silencio se pausa el motor de audio: no gasta batería.
+      temporizadorSuspender = setTimeout(() => {
+        if (mudo && ctx.state === 'running') ctx.suspend().catch(() => {});
+      }, 700);
+    } else if (ctx.state !== 'running') {
+      ctx.resume().catch(() => {});
+    }
+  }
+
+  function fijarVolumen(v) {
+    vol = Math.max(0, Math.min(1, v));
+    aplicarMaster();
+  }
+
+  function fijarSilencio(valor) {
+    mudo = !!valor;
+    if (!mudo) despertar();
+    aplicarMaster();
+  }
+
+  // ---- Roce del pincel ----
+
+  function empezarRoce(id, pincel) {
+    despertar();
+    trazos.set(id, { pincel, x: null, y: null, acum: 0, tAcum: 0, v: 0, ultimo: performance.now(), total: 0, p: 1, h: 1 });
+  }
+
+  // Cada vez que el pincel avanza. humedad: cuánta pintura lleva (1 mojado, 0 seco). p: presión del lápiz.
+  function moverRoce(id, pt, humedad) {
+    const t = trazos.get(id);
+    if (!t) return;
+    const ahora = performance.now();
+    t.p = pt.p;
+    t.h = humedad;
+    if (t.x === null) {
+      t.x = pt.x;
+      t.y = pt.y;
+      t.tAcum = ahora;
+      return;
+    }
+    t.acum += Math.hypot(pt.x - t.x, pt.y - t.y);
+    t.total += Math.hypot(pt.x - t.x, pt.y - t.y);
+    t.x = pt.x;
+    t.y = pt.y;
+    const dt = ahora - t.tAcum;
+    if (dt >= 8) {
+      // Velocidad en px/s, suavizada para que un cuadro raro no dé un chasquido.
+      const inst = (t.acum / dt) * 1000;
+      t.v += (inst - t.v) * (1 - Math.exp(-dt / 70));
+      t.acum = 0;
+      t.tAcum = ahora;
+      t.ultimo = ahora;
+    }
+    pedirActualizar();
+  }
+
+  function terminarRoce(id) {
+    const t = trazos.get(id);
+    if (!t) return;
+    trazos.delete(id);
+    // Un toque sin arrastrar deja un golpecito suave (la espátula sola no deja marca).
+    if (t.total < 3 && t.pincel !== 'espatula') toque(t.pincel, t.h);
+    pedirActualizar();
+  }
+
+  function toque(pincel, humedad) {
+    if (!ctx || ctx.state !== 'running' || mudo) return;
+    const t = ctx.currentTime;
+    const fuente = ctx.createBufferSource();
+    fuente.buffer = ruido;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = (pincel === 'plano' ? 900 : 600) + (1 - humedad) * 500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.5 * (0.6 + 0.4 * humedad), t + 0.006);
+    g.gain.setTargetAtTime(0, t + 0.01, 0.035);
+    fuente.connect(lp).connect(g).connect(master);
+    fuente.start(t, Math.random() * 3);
+    fuente.stop(t + 0.4);
+  }
+
+  function trazosSilenciar() {
+    for (const t of trazos.values()) t.v = 0;
+  }
+
+  function pedirActualizar() {
+    if (!intervalo) {
+      ultimoTic = performance.now();
+      intervalo = setInterval(actualizar, 40);
+    }
+  }
+
+  // Cada 40 ms: toma al trazo más rápido y pone el sonido que le toca.
+  function actualizar() {
+    const ahora = performance.now();
+    const dt = ahora - ultimoTic;
+    ultimoTic = ahora;
+    let mejor = null;
+    for (const t of trazos.values()) {
+      // Si la mano se detiene, la velocidad cae suave a cero.
+      if (ahora - t.ultimo > 90) t.v *= Math.exp(-dt / 90);
+      if (t.v < 1) t.v = 0;
+      if (!mejor || t.v > mejor.v) mejor = t;
+    }
+    if (!voz || !ctx) return;
+    const t0 = ctx.currentTime;
+    if (!mejor || mejor.v === 0) {
+      voz.salida.gain.setTargetAtTime(0, t0, 0.07);
+      if (!trazos.size) {
+        // Nadie pinta: el reloj se apaga (la voz termina de callar sola).
+        clearInterval(intervalo);
+        intervalo = 0;
+      }
+      return;
+    }
+    const P = SONIDO_PINCEL[mejor.pincel] ?? SONIDO_PINCEL.redondo;
+    const h = mejor.pincel === 'espatula' ? 0.5 : mejor.h; // la espátula no lleva pintura propia
+    const seco = 1 - h;
+    const vel = 1 - Math.exp(-mejor.v / P.vel); // 0..1
+    const centro = (P.centro[0] + (P.centro[1] - P.centro[0]) * vel) * (0.85 + 0.5 * seco);
+    const techo = P.techo * (0.55 + 0.6 * seco);
+    const gan = P.ganancia * Math.pow(vel, 0.9) * (0.55 + 0.45 * mejor.p) * (0.8 + 0.2 * h);
+    voz.banda.frequency.setTargetAtTime(centro, t0, 0.05);
+    voz.banda.Q.setTargetAtTime(P.q + 0.5 * seco, t0, 0.1);
+    voz.techo.frequency.setTargetAtTime(techo, t0, 0.08);
+    voz.prof.gain.setTargetAtTime(Math.min(0.8, P.grano + 0.3 * seco), t0, 0.1);
+    voz.temblor.playbackRate.setTargetAtTime(P.rapidez * (0.7 + 0.9 * vel) * (0.8 + 0.5 * seco), t0, 0.1);
+    voz.salida.gain.setTargetAtTime(gan, t0, 0.045);
+  }
+
+  return {
+    despertar,
+    fijarVolumen,
+    fijarSilencio,
+    empezarRoce,
+    moverRoce,
+    terminarRoce,
+    estado: () => ({ contexto: ctx?.state ?? 'sin crear', volumen: vol, silenciado: mudo }),
+  };
+}

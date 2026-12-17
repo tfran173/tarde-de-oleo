@@ -1,4 +1,4 @@
-// Tarde de Óleo — Etapa 4: paleta de madera con mezcla de colores (spectral.js), pinceles y ayuda de trazo.
+// Tarde de Óleo — Etapa 5: sonidos (roce del pincel y ambiente) sobre la paleta, los pinceles y la ayuda de trazo.
 //
 // Cómo funciona (versión corta):
 //  1. La pintura vive en dos texturas de WebGL del tamaño de la pantalla: el color y la altura.
@@ -7,11 +7,13 @@
 //     zona recién pintada, para que vaya fluido también en un celular de gama media.
 //  4. Entre tu mano y el pincel hay un estabilizador (src/estabilizador.js) que quita el temblor.
 //  5. La paleta (src/paleta.js) mezcla colores como pintura real y le da su color al pincel.
+//  6. El sonido (src/sonido.js) se genera en vivo: roce del pincel según velocidad, carga y pincel, más un ambiente.
 
 import { crearPintura } from './pintura.js';
 import { crearEstabilizador } from './estabilizador.js';
 import { crearPaleta } from './paleta.js';
 import { COLORES } from './mezcla.js';
+import { crearSonido } from './sonido.js';
 
 const lienzo = document.getElementById('lienzo');
 const pista = document.getElementById('pista');
@@ -49,6 +51,28 @@ try {
 }
 
 const estabilizador = crearEstabilizador();
+
+// ---- Sonido: volumen y silencio (se recuerdan en este navegador) ----
+
+function leerVolumen() {
+  try {
+    const v = Number(localStorage.getItem('volumen'));
+    return localStorage.getItem('volumen') !== null && v >= 0 && v <= 100 ? v / 100 : 0.6;
+  } catch {
+    return 0.6;
+  }
+}
+const sonido = crearSonido({
+  volumen: leerVolumen(),
+  silenciado: leer('silencio', ['si', 'no'], 'no') === 'si',
+});
+if (import.meta.env.DEV) window.__sonido = sonido;
+
+// El pincel va un poco detrás del puntero (ayuda de trazo): el sonido sigue al pincel, no a la mano.
+function seguir(id, pt) {
+  pintura.seguirTrazo(id, pt);
+  sonido.moverRoce(id, pt, pintura.reserva());
+}
 
 if (import.meta.env.DEV) window.__pintura = pintura; // solo para pruebas en desarrollo
 
@@ -93,6 +117,7 @@ lienzo.addEventListener('pointerdown', (e) => {
   const pt = estabilizador.empezar(e.pointerId, punto(e), e.timeStamp);
   activos.add(e.pointerId);
   pintura.empezarTrazo(e.pointerId, pt);
+  sonido.empezarRoce(e.pointerId, pintura.pincel());
   pista.classList.add('oculta');
   pedirRelajar();
   e.preventDefault();
@@ -104,7 +129,7 @@ lienzo.addEventListener('pointermove', (e) => {
   const eventos = e.getCoalescedEvents?.() ?? [];
   const lista = eventos.length ? eventos : [e];
   for (const ev of lista) {
-    pintura.seguirTrazo(e.pointerId, estabilizador.mover(e.pointerId, punto(ev), ev.timeStamp));
+    seguir(e.pointerId, estabilizador.mover(e.pointerId, punto(ev), ev.timeStamp));
   }
   e.preventDefault();
 });
@@ -115,9 +140,10 @@ function terminar(e) {
   if (e.type === 'pointerup') estabilizador.mover(e.pointerId, punto(e), e.timeStamp);
   // Con ayuda, el pincel todavía va un poco atrás: termina el camino hasta donde soltaste.
   for (const pt of estabilizador.terminar(e.pointerId, e.timeStamp)) {
-    pintura.seguirTrazo(e.pointerId, pt);
+    seguir(e.pointerId, pt);
   }
   pintura.terminarTrazo(e.pointerId);
+  sonido.terminarRoce(e.pointerId);
 }
 lienzo.addEventListener('pointerup', terminar);
 lienzo.addEventListener('pointercancel', terminar);
@@ -134,7 +160,7 @@ function relajar(ahora) {
   relajando = false;
   for (const id of activos) {
     const pt = estabilizador.relajar(id, ahora);
-    if (pt) pintura.seguirTrazo(id, pt);
+    if (pt) seguir(id, pt);
   }
   if (activos.size) pedirRelajar();
 }
@@ -176,3 +202,52 @@ function abrirMesa(abierta) {
 }
 botonMesa.addEventListener('click', () => abrirMesa(!mesa.classList.contains('abierta')));
 abrirMesa(leer('mesa', ['abierta', 'cerrada'], 'abierta') === 'abierta');
+
+// ---- Botón de silencio y volumen ----
+
+const botonSonido = document.getElementById('sonido-boton');
+const barraVolumen = document.getElementById('volumen');
+let silenciado = leer('silencio', ['si', 'no'], 'no') === 'si';
+let volumenActual = Math.round(leerVolumen() * 100);
+
+function mostrarSonido() {
+  // Con el volumen en cero también se ve el icono de silencio.
+  const sinSonido = silenciado || volumenActual === 0;
+  botonSonido.setAttribute('aria-pressed', String(sinSonido));
+  barraVolumen.value = String(volumenActual);
+  barraVolumen.style.setProperty('--lleno', `${volumenActual}%`);
+  barraVolumen.setAttribute('aria-valuetext', `${volumenActual} por ciento`);
+}
+mostrarSonido();
+
+botonSonido.addEventListener('click', () => {
+  const estabaSinSonido = silenciado || volumenActual === 0;
+  if (estabaSinSonido) {
+    silenciado = false;
+    // Si el volumen estaba en cero, al activar el sonido sube a un nivel suave.
+    if (volumenActual === 0) {
+      volumenActual = 40;
+      sonido.fijarVolumen(0.4);
+      guardar('volumen', String(volumenActual));
+    }
+  } else {
+    silenciado = true;
+  }
+  sonido.fijarSilencio(silenciado);
+  guardar('silencio', silenciado ? 'si' : 'no');
+  mostrarSonido();
+  aviso.textContent = silenciado ? 'Sonido silenciado' : 'Sonido activado';
+});
+
+barraVolumen.addEventListener('input', () => {
+  volumenActual = Number(barraVolumen.value);
+  sonido.fijarVolumen(volumenActual / 100);
+  guardar('volumen', String(volumenActual));
+  // Mover el volumen hacia arriba quita el silencio.
+  if (silenciado && volumenActual > 0) {
+    silenciado = false;
+    sonido.fijarSilencio(false);
+    guardar('silencio', 'no');
+  }
+  mostrarSonido();
+});
