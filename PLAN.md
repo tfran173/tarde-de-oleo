@@ -38,7 +38,7 @@ Una etapa por conversación.
 | 3 | Pinceles | ✅ Hecha |
 | 4 | Paleta de madera | ✅ Hecha |
 | 5 | Sonidos | ✅ Hecha |
-| 6 | Interfaz calmada | ⬜ Pendiente |
+| 6 | Interfaz calmada | ✅ Hecha |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -57,7 +57,8 @@ que suaviza el temblor de la mano, con un control de tres opciones (apagado, sua
 **Prueba:** pintar con los tres pinceles, arrastrar pintura con la espátula y comparar una línea temblorosa con la ayuda apagada y en fuerte.
 
 ### 4. Paleta de madera ✅
-8 colores base: blanco titanio, amarillo cadmio, ocre, rojo cadmio, carmín, azul ultramar, verde vejiga, tierra sombra tostada.
+8 colores base: blanco titanio, amarillo cadmio, ocre, rojo cadmio, carmín, azul ultramar, verde vejiga, tierra sombra tostada
+(en la etapa 6 se sumaron negro marfil y gris de Payne, ver abajo).
 Zona de mezcla con spectral.js; el pincel se carga tocando una mezcla.
 **Añadido pedido por Tomas:** que los pinceles se vean como objetos al lado de la paleta (como en slowbrush.app), en vez de botones abajo, con diseño propio y la ayuda de trazo (apagado, suave, fuerte) todavía cómoda de usar.
 **Prueba:** azul + amarillo = verde.
@@ -66,9 +67,11 @@ Zona de mezcla con spectral.js; el pincel se carga tocando una mezcla.
 Roce generado que sigue la velocidad del trazo, ambiente de fondo, botón de silencio y volumen.
 **Prueba:** pintar con los tres pinceles a distinta velocidad y oír cómo cambia; silenciar y subir/bajar el volumen; en Android, el audio arranca con el primer toque.
 
-### 6. Interfaz calmada
-Pantalla de bienvenida con botón "Empezar a pintar", menús suaves, deshacer/rehacer, guardar PNG,
+### 6. Interfaz calmada ✅
+Pantalla de bienvenida con botón "Empezar a pintar" (que también arranca el audio), deshacer/rehacer, guardar PNG,
 guardado automático en el navegador.
+**Añadido pedido por Tomas:** "algunos colores difíciles, como el negro y gris" en la paleta de madera (negro marfil y gris de Payne).
+**Prueba:** abrir, tocar "Empezar a pintar" y pintar con negro y con gris; deshacer y rehacer; guardar el PNG; recargar la página y ver que el cuadro sigue ahí.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -182,3 +185,27 @@ Prueba en Android y publicación en GitHub Pages.
 - El roce se oye solo mientras se mueve el pincel; no hay sonido de cambiar de pincel ni de cargar la paleta.
 - La espátula suena igual esté sobre pintura o sobre lienzo vacío.
 - Sin deshacer ni guardado todavía.
+
+## Registro de la etapa 6
+
+**Hecho**
+- **Colores difíciles** (pedido de Tomas): la paleta pasa de 8 a 10 colores, sin quitar ninguno (`COLORES` en `src/mezcla.js`).
+  - **Negro marfil** `#1B1A19` y **gris de Payne** `#5D6670` (un gris azulado, el de los tubos de óleo). Ninguno es negro ni gris puro: así spectral.js los mezcla como pintura de verdad.
+  - Probado con spectral.js: negro + amarillo da verde oliva (`#988F2B` al 50 %), negro + blanco da gris (`#A4A29F`), gris de Payne + blanco da un azul grisáceo claro, gris de Payne + amarillo da un verde apagado. El negro tiñe fuerte (poco negro ya oscurece mucho), como en el tubo real.
+  - Las bolitas nuevas van en el borde de abajo a la derecha, después de la tierra sombra (`POSICIONES` en `src/paleta.js`).
+- **Paleta sin apretar en el celular**: con el celular en vertical, la paleta usa casi todo el ancho (hasta 300 px; antes 170 px) y las bolitas quedan del tamaño de un dedo (unos 28 px de ancho en vez de 16 px). Los pinceles y la ayuda de trazo bajan a sus propias filas; en pantallas bajitas la paleta se achica un poco (`44dvh`) para dejar lienzo a la vista. Acostado, la paleta crece un poco (hasta 240 px). La pestaña "Paleta" sigue escondiendo toda la mesa.
+- **Bienvenida** (`#bienvenida`): título, frase y el botón **Empezar a pintar**. Ese clic enciende el audio (`sonido.despertar()`), así que en Android el primer trazo ya suena con roce. Mientras está abierta tapa el lienzo y el teclado no llega a lo de atrás. Si hay un cuadro guardado, avisa que sigue ahí. El botón espera unos instantes a que se recupere el cuadro, para no pisarlo.
+- **Barra del cuadro** (arriba a la izquierda, botones de 44 px): deshacer, rehacer, guardar imagen y lienzo nuevo. Atajos de PC: Ctrl+Z, Ctrl+Mayús+Z (o Ctrl+Y) y Ctrl+S.
+- **Deshacer y rehacer** (`src/pintura.js`): antes de cada trazo se guarda una copia del cuadro (color y altura) en la GPU; varios dedos a la vez cuentan como un solo paso. Pintar de nuevo borra lo que se podía rehacer. El número de pasos depende del tamaño de la pantalla (de 6 a 30, con unos 120 MB de GPU como tope). Si cambia el tamaño de la ventana, las copias se acomodan igual que el cuadro. **Lienzo nuevo** también se puede deshacer, por eso no pregunta "¿seguro?". Deshacer no toca la mezcla de la paleta.
+- **Guardar PNG**: baja la imagen del cuadro tal como se ve (con relieve y luz, sin botones) y con el tamaño real del lienzo. Nombre: `tarde-de-oleo-AAAAMMDD-HHMM.png`.
+- **Guardado automático** (`src/guardado.js`): 2 segundos después del último cambio (y al esconder la pestaña o cerrar) se guardan en IndexedDB el color y la altura del cuadro, la mezcla de la paleta y el pincel cargado. Los bytes van comprimidos con gzip. Todo queda en este navegador; no sale del aparato. Los ajustes (pincel, ayuda, volumen, silencio, mesa) ya se guardaban aparte. Se pide al navegador que no borre los datos si falta espacio.
+- **Avisos suaves**: un cartelito arriba ("Imagen guardada", "Lienzo nuevo. Puedes deshacerlo", "Cuadro guardado en este navegador", este último como mucho cada 30 segundos).
+- Probado en Chrome (headless): PC (1280 x 800, mouse) y celular emulado (Pixel 7, dedo), 64 comprobaciones: la bienvenida tapa el lienzo y el clic enciende el audio (`running`); las bolitas de negro y gris cargan su color y pintan; deshacer y rehacer devuelven el cuadro **idéntico píxel a píxel** (con teclado y con botones); la descarga es un PNG del tamaño del lienzo; tras recargar, el cuadro, la mezcla y el color cargado vuelven iguales; lienzo nuevo se deshace; deshacer funciona después de cambiar el tamaño de la ventana; consola sin errores. También se revisó el diseño a 360 x 640, 412 x 915 (Pixel 7) y 844 x 390.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7): sobre todo el primer sonido con el botón, la descarga del PNG (Chrome de Android la manda a "Descargas") y el tamaño de las bolitas con el dedo de verdad.
+- Si se abre el cuadro en una pantalla más chica que donde se guardó, lo que queda fuera se recorta (pasa lo mismo al achicar la ventana). Si es más grande, queda pegado arriba a la izquierda.
+- El historial vive solo mientras la página está abierta: al recargar, el cuadro vuelve, pero no se puede deshacer lo anterior.
+- Un guardado puede perderse si el sistema cierra el navegador sin avisar justo en los 2 segundos siguientes al último trazo.
+- Un toque con la espátula sobre el lienzo vacío (que no cambia nada) igual cuenta como un paso de deshacer.
+- Con la paleta en vertical ocupa más pantalla que antes (la ventaja es poder tocar bien los 10 colores); la pestaña "Paleta" la esconde.

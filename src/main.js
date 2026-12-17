@@ -1,4 +1,4 @@
-// Tarde de Óleo — Etapa 5: sonidos (roce del pincel y ambiente) sobre la paleta, los pinceles y la ayuda de trazo.
+// Tarde de Óleo — Etapa 6: interfaz calmada (bienvenida, deshacer y rehacer, guardar PNG, guardado automático).
 //
 // Cómo funciona (versión corta):
 //  1. La pintura vive en dos texturas de WebGL del tamaño de la pantalla: el color y la altura.
@@ -8,12 +8,15 @@
 //  4. Entre tu mano y el pincel hay un estabilizador (src/estabilizador.js) que quita el temblor.
 //  5. La paleta (src/paleta.js) mezcla colores como pintura real y le da su color al pincel.
 //  6. El sonido (src/sonido.js) se genera en vivo: roce del pincel según velocidad, carga y pincel, más un ambiente.
+//  7. Deshacer y rehacer, guardar PNG y lienzo nuevo viven en pintura.js; el guardado automático (src/guardado.js)
+//     deja el cuadro y la mezcla de la paleta en este navegador, así que sigue ahí al recargar.
 
 import { crearPintura } from './pintura.js';
 import { crearEstabilizador } from './estabilizador.js';
 import { crearPaleta } from './paleta.js';
 import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
+import { borrarCuadro, guardarCuadro, leerCuadro } from './guardado.js';
 
 const lienzo = document.getElementById('lienzo');
 const pista = document.getElementById('pista');
@@ -33,6 +36,8 @@ function guardar(clave, valor) {
 
 const mesa = document.getElementById('mesa');
 let paleta = null;
+const botonDeshacer = document.getElementById('deshacer');
+const botonRehacer = document.getElementById('rehacer');
 
 let pintura;
 try {
@@ -43,6 +48,11 @@ try {
       mesa.style.setProperty('--carga', String(0.4 + 0.6 * r));
       paleta?.fijarCarga(r);
     },
+    alCambiarHistorial: ({ puedeDeshacer, puedeRehacer }) => {
+      botonDeshacer.disabled = !puedeDeshacer;
+      botonRehacer.disabled = !puedeRehacer;
+    },
+    alModificar: () => marcarCambio(),
   });
 } catch (err) {
   console.error(err);
@@ -114,6 +124,8 @@ function punto(e) {
 lienzo.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado: se sigue sin captura */ }
+  // El primer dedo de cada trazo guarda una copia del cuadro para poder deshacer (varios dedos juntos son un solo paso).
+  if (activos.size === 0) pintura.guardarPaso();
   const pt = estabilizador.empezar(e.pointerId, punto(e), e.timeStamp);
   activos.add(e.pointerId);
   pintura.empezarTrazo(e.pointerId, pt);
@@ -179,6 +191,7 @@ const botonesColor = COLORES.map((c) => {
 
 paleta = crearPaleta(document.getElementById('paleta'), botonesColor, {
   colorInicial: 'ocre',
+  alCambiar: () => marcarCambio(),
   pincel: () => pintura.pincel(),
   alCargar: (hex, carga) => {
     // El color y la carga que sale de la paleta pasan al pincel del lienzo.
@@ -251,3 +264,160 @@ barraVolumen.addEventListener('input', () => {
   }
   mostrarSonido();
 });
+
+// ---- Avisos suaves ----
+
+const toast = document.getElementById('toast');
+let temporizadorToast = 0;
+function avisarSuave(texto, ms = 2200) {
+  toast.textContent = texto;
+  toast.classList.add('visible');
+  aviso.textContent = texto; // lectores de pantalla
+  clearTimeout(temporizadorToast);
+  temporizadorToast = setTimeout(() => toast.classList.remove('visible'), ms);
+}
+
+// ---- Deshacer, rehacer, guardar imagen y lienzo nuevo ----
+
+function deshacer() {
+  if (activos.size) return;
+  if (pintura.deshacer()) avisarSuave('Deshecho', 1000);
+}
+function rehacer() {
+  if (activos.size) return;
+  if (pintura.rehacer()) avisarSuave('Rehecho', 1000);
+}
+botonDeshacer.addEventListener('click', deshacer);
+botonRehacer.addEventListener('click', rehacer);
+
+async function guardarImagen() {
+  try {
+    const blob = await pintura.exportarPNG();
+    const f = new Date();
+    const dos = (n) => String(n).padStart(2, '0');
+    const nombre = `tarde-de-oleo-${f.getFullYear()}${dos(f.getMonth() + 1)}${dos(f.getDate())}-${dos(f.getHours())}${dos(f.getMinutes())}.png`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    avisarSuave('Imagen guardada');
+  } catch (err) {
+    console.error(err);
+    avisarSuave('No se pudo guardar la imagen', 3500);
+  }
+}
+document.getElementById('guardar-png').addEventListener('click', guardarImagen);
+
+document.getElementById('lienzo-nuevo').addEventListener('click', () => {
+  if (activos.size) return;
+  pintura.lienzoNuevo();
+  avisarSuave('Lienzo nuevo. Puedes deshacerlo');
+});
+
+// Atajos de teclado (PC). Se ignoran mientras está la bienvenida o si se escribe en un campo.
+document.addEventListener('keydown', (e) => {
+  if (!bienvenida.classList.contains('cerrada')) return;
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) rehacer(); else deshacer();
+  } else if (k === 'y') {
+    e.preventDefault();
+    rehacer();
+  } else if (k === 's') {
+    e.preventDefault();
+    guardarImagen();
+  }
+});
+
+// ---- Guardado automático ----
+// Cuando pasan unos segundos sin cambios, el cuadro y la mezcla de la paleta se guardan en este navegador.
+// También al esconder la pestaña o cerrar la página.
+
+let hayCambios = false;
+let guardando = false;
+let temporizadorGuardado = 0;
+let ultimoAvisoGuardado = 0;
+let guardadoActivo = false; // se enciende cuando el cuadro anterior ya se recuperó (para no pisarlo)
+
+function marcarCambio() {
+  if (!guardadoActivo) return;
+  hayCambios = true;
+  clearTimeout(temporizadorGuardado);
+  temporizadorGuardado = setTimeout(guardarAhora, 2000);
+}
+
+async function guardarAhora() {
+  clearTimeout(temporizadorGuardado);
+  if (!hayCambios || !guardadoActivo) return;
+  if (guardando || activos.size) { // se espera a que termine lo que está en marcha
+    temporizadorGuardado = setTimeout(guardarAhora, 1000);
+    return;
+  }
+  hayCambios = false;
+  guardando = true;
+  try {
+    await guardarCuadro(pintura.leerEstado(), paleta.estado());
+    if (Date.now() - ultimoAvisoGuardado > 30000) {
+      ultimoAvisoGuardado = Date.now();
+      avisarSuave('Cuadro guardado en este navegador', 1400);
+    }
+  } catch (err) {
+    console.warn('No se pudo guardar el cuadro', err);
+    hayCambios = true;
+    if (Date.now() - ultimoAvisoGuardado > 30000) {
+      ultimoAvisoGuardado = Date.now();
+      avisarSuave('No pude guardar el cuadro en este navegador', 4000);
+    }
+  } finally {
+    guardando = false;
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) guardarAhora(); });
+window.addEventListener('pagehide', guardarAhora);
+
+// ---- Bienvenida ----
+
+const bienvenida = document.getElementById('bienvenida');
+const botonEmpezar = document.getElementById('empezar');
+
+// Se recupera el cuadro anterior (si hay) detrás de la bienvenida; el botón espera a que termine.
+async function recuperar() {
+  try {
+    const previo = await leerCuadro();
+    if (previo) {
+      pintura.cargarEstado(previo.cuadro);
+      paleta.cargarEstado(previo.mezcla);
+      document.getElementById('bienvenida-guardado').hidden = false;
+      pista.classList.add('oculta');
+    }
+  } catch (err) {
+    console.warn('No se pudo recuperar el cuadro guardado', err);
+  } finally {
+    guardadoActivo = true;
+    botonEmpezar.disabled = false;
+    botonEmpezar.focus({ preventScroll: true });
+  }
+}
+recuperar();
+
+botonEmpezar.addEventListener('click', () => {
+  // Este clic es el gesto que Android pide para encender el audio: el primer trazo ya suena.
+  sonido.despertar();
+  navigator.storage?.persist?.().catch(() => {}); // pide que el navegador no borre el cuadro si falta espacio
+  bienvenida.classList.add('cerrada');
+  bienvenida.setAttribute('aria-hidden', 'true');
+  bienvenida.inert = true;
+  for (const el of detras) el.inert = false;
+});
+// Con la bienvenida abierta, el teclado tampoco llega a lo que hay por detrás.
+const detras = ['barra', 'mesa', 'sonido'].map((id) => document.getElementById(id));
+for (const el of detras) el.inert = true;
+
+if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora };

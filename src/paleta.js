@@ -17,7 +17,8 @@ const RADIO_BOLA = 19;
 
 // Dónde va cada bolita de color (unidades virtuales), en el mismo orden que COLORES.
 const POSICIONES = [
-  [78, 104], [122, 66], [180, 50], [240, 48], [296, 60], [337, 94], [355, 142], [348, 190],
+  [78, 104], [122, 66], [180, 50], [240, 48], [296, 60], [337, 94], [355, 142], [346, 190],
+  [300, 217], [248, 221],
 ];
 
 // Tamaño de la huella de cada pincel sobre la mezcla (unidades virtuales).
@@ -52,7 +53,7 @@ function tono(hex, k) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function crearPaleta(canvas, botones, { alCargar, pincel = () => 'redondo', colorInicial = 'ocre' } = {}) {
+export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () => 'redondo', colorInicial = 'ocre' } = {}) {
   const ctx = canvas.getContext('2d');
   const mezcla = crearMezcla(COLUMNAS, FILAS);
 
@@ -318,6 +319,7 @@ export function crearPaleta(canvas, botones, { alCargar, pincel = () => 'redondo
     brocha.carga = 1;
     bolaElegida = i;
     avisar();
+    alCambiar?.();
   }
 
   let arrastre = null; // { id, ultimo: {x, y}, resto }
@@ -386,6 +388,7 @@ export function crearPaleta(canvas, botones, { alCargar, pincel = () => 'redondo
     if (arrastre && e.pointerId === arrastre.id) arrastre = null;
     if (e.pointerType !== 'mouse') puntero = null;
     pedirDibujo();
+    alCambiar?.(); // la mezcla pudo cambiar: el guardado automático lo anota
   }
   canvas.addEventListener('pointerup', soltar);
   canvas.addEventListener('pointercancel', soltar);
@@ -408,6 +411,41 @@ export function crearPaleta(canvas, botones, { alCargar, pincel = () => 'redondo
   function limpiar() {
     mezcla.vaciar();
     pedirDibujo();
+    alCambiar?.();
+  }
+
+  // Estado para el guardado automático: la zona de mezcla (color y cantidad por celda) y el pincel cargado.
+  function estado() {
+    const n = COLUMNAS * FILAS;
+    const rgb = new Uint8Array(n * 3);
+    const cantidad = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (mezcla.cantidad[i] < 0.03 || !mezcla.colores[i]) continue;
+      const c = mezcla.colores[i].sRGB;
+      rgb[i * 3] = Math.round(c[0]);
+      rgb[i * 3 + 1] = Math.round(c[1]);
+      rgb[i * 3 + 2] = Math.round(c[2]);
+      cantidad[i] = Math.max(1, Math.round(mezcla.cantidad[i] * 255));
+    }
+    return { columnas: COLUMNAS, filas: FILAS, rgb, cantidad, brocha: { hex: hexDe(brocha.color), carga: brocha.carga }, bola: bolaElegida };
+  }
+
+  function cargarEstado(e) {
+    if (!e || e.columnas !== COLUMNAS || e.filas !== FILAS) return false;
+    mezcla.vaciar();
+    for (let i = 0; i < COLUMNAS * FILAS; i++) {
+      if (!e.cantidad[i]) continue;
+      mezcla.colores[i] = new Color([e.rgb[i * 3], e.rgb[i * 3 + 1], e.rgb[i * 3 + 2]]);
+      mezcla.cantidad[i] = e.cantidad[i] / 255;
+    }
+    if (e.brocha?.hex) {
+      brocha.color = new Color(e.brocha.hex);
+      brocha.carga = Math.max(0, Math.min(1, e.brocha.carga ?? 1));
+    }
+    bolaElegida = Number.isInteger(e.bola) && e.bola < COLORES.length ? e.bola : -1;
+    avisar();
+    pedirDibujo();
+    return true;
   }
 
   // El lienzo avisa cuando el pincel se va secando (para que la paleta lo sepa).
@@ -419,6 +457,8 @@ export function crearPaleta(canvas, botones, { alCargar, pincel = () => 'redondo
     limpiar,
     fijarCarga,
     cargarInicial: avisar,
+    estado,
+    cargarEstado,
     color: () => hexDe(brocha.color),
     // Solo para pruebas: el color de la zona de mezcla bajo un punto virtual.
     _mezcla: mezcla,
