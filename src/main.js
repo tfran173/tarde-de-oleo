@@ -1,4 +1,4 @@
-// Tarde de Óleo — Etapa 6: interfaz calmada (bienvenida, deshacer y rehacer, guardar PNG, guardado automático).
+// Tarde de Óleo — Etapa 6 + nuevo diseño de pantalla: arriba solo el lienzo; la mesa de trabajo sube desde abajo.
 //
 // Cómo funciona (versión corta):
 //  1. La pintura vive en dos texturas de WebGL del tamaño de la pantalla: el color y la altura.
@@ -10,12 +10,15 @@
 //  6. El sonido (src/sonido.js) se genera en vivo: roce del pincel según velocidad, carga y pincel, más un ambiente.
 //  7. Deshacer y rehacer, guardar PNG y lienzo nuevo viven en pintura.js; el guardado automático (src/guardado.js)
 //     deja el cuadro y la mezcla de la paleta en este navegador, así que sigue ahí al recargar.
+//  8. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
+//     Se abre con la rueda del mouse (PC) o con una pestañita abajo (celular).
 
 import { crearPintura } from './pintura.js';
 import { crearEstabilizador } from './estabilizador.js';
 import { crearPaleta } from './paleta.js';
 import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
+import { crearMesa } from './mesa.js';
 import { borrarCuadro, guardarCuadro, leerCuadro } from './guardado.js';
 
 const lienzo = document.getElementById('lienzo');
@@ -36,6 +39,21 @@ function guardar(clave, valor) {
 
 const mesa = document.getElementById('mesa');
 let paleta = null;
+
+// La mesa: el lienzo se queda limpio y la mesa sube desde abajo. No se abre mientras se pinta ni con la bienvenida.
+const mesaTrabajo = crearMesa({
+  mesa,
+  pestana: document.getElementById('pestana'),
+  interior: document.getElementById('mesa-interior'),
+  ocupado: () => activos.size > 0 || !bienvenida.classList.contains('cerrada'),
+  alCambiar: (abierta) => { if (abierta) pista.classList.add('oculta'); },
+});
+if (import.meta.env.DEV) window.__mesa = mesaTrabajo;
+
+// En el celular no hay rueda: la ayuda del principio habla de la pestaña.
+if (window.matchMedia('(pointer: coarse)').matches) {
+  pista.textContent = 'Toca la pestaña de abajo: ahí están la paleta y los pinceles';
+}
 const botonDeshacer = document.getElementById('deshacer');
 const botonRehacer = document.getElementById('rehacer');
 
@@ -205,16 +223,6 @@ document.getElementById('limpiar').addEventListener('click', () => {
   aviso.textContent = 'Zona de mezcla limpia';
 });
 if (import.meta.env.DEV) window.__paleta = paleta;
-
-// Esconder o mostrar la mesa (para pintar con toda la pantalla). Se recuerda en el navegador.
-const botonMesa = document.getElementById('mesa-boton');
-function abrirMesa(abierta) {
-  mesa.classList.toggle('abierta', abierta);
-  botonMesa.setAttribute('aria-expanded', String(abierta));
-  guardar('mesa', abierta ? 'abierta' : 'cerrada');
-}
-botonMesa.addEventListener('click', () => abrirMesa(!mesa.classList.contains('abierta')));
-abrirMesa(leer('mesa', ['abierta', 'cerrada'], 'abierta') === 'abierta');
 
 // ---- Botón de silencio y volumen ----
 
@@ -417,7 +425,7 @@ botonEmpezar.addEventListener('click', () => {
   for (const el of detras) el.inert = false;
 });
 // Con la bienvenida abierta, el teclado tampoco llega a lo que hay por detrás.
-const detras = ['barra', 'mesa', 'sonido'].map((id) => document.getElementById(id));
+const detras = ['mesa'].map((id) => document.getElementById(id));
 for (const el of detras) el.inert = true;
 
 if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora };
