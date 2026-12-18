@@ -890,8 +890,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     t.px = t.x;
     t.py = t.y;
     if (estampas.length) volcarEstampas();
+    // El rectángulo que se dibuja va girado hacia donde va la boquilla: sus esquinas llegan hasta radio * raíz de 2 del
+    // camino. La copia debe cubrirlo entero, si no esas esquinas leerían una copia vieja de otro lugar y la pegarían.
     const margen = 2;
-    if (!copiarRect(Math.min(x0, x1) - radio - margen, Math.min(y0, y1) - radio - margen, Math.max(x0, x1) + radio + margen, Math.max(y0, y1) + radio + margen)) return false;
+    const hueco = radio * 1.5 + margen;
+    if (!copiarRect(Math.min(x0, x1) - hueco, Math.min(y0, y1) - hueco, Math.max(x0, x1) + hueco, Math.max(y0, y1) + hueco)) return false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, ancho, alto);
     gl.disable(gl.BLEND);

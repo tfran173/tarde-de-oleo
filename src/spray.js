@@ -59,11 +59,7 @@ void main() {
     if (r2 < 1.0) libre *= 1.0 - uAlfa * (exp(-3.4 * r2) - 0.0334) / 0.9666;
   }
   float as = 1.0 - libre;
-  if (as < 1e-4) {   // fuera de la nube: nada cambia
-    salidaColor = c0;
-    salidaAltura = vec4(h0, 0.0, 0.0, 1.0);
-    return;
-  }
+  if (as < 1e-4) discard;   // fuera de la nube no se toca nada (así no se reescribe con una copia)
 
   // Lo que ya había y lo que cae se mezclan por su cantidad. Cae "as"; de lo que había queda (1 - as) de su pintura.
   float a0 = c0.a;
@@ -86,12 +82,16 @@ void main() {
     rgb = lineal_a_sRGB(lineal);
   }
 
-  // Redondeo al azar a 8 bits (ver arriba).
-  vec4 sal = vec4(rgb * A, A) * 255.0;
-  vec4 azar = vec4(azar2(gl_FragCoord.xy + uSemilla), azar2(gl_FragCoord.xy * 1.31 + uSemilla + 7.0),
-                   azar2(gl_FragCoord.xy * 0.77 + uSemilla + 13.0), azar2(gl_FragCoord.xy * 1.91 + uSemilla + 29.0));
-  salidaColor = floor(sal + azar) / 255.0;
+  // Redondeo al azar a 8 bits (ver arriba). Primero el alfa; el color va ya multiplicado por ese alfa ENTERO y nunca
+  // pasa de él. Si cada canal se redondeara por su cuenta, un alfa que cae a 0 podía dejar color suelto: luz blanca.
+  float a8 = floor(A * 255.0 + azar2(gl_FragCoord.xy + uSemilla));
+  if (a8 < 0.5) discard;     // no cayó ni un nivel de pintura: no cambia nada (ni color ni relieve)
+  vec3 azar = vec3(azar2(gl_FragCoord.xy * 1.31 + uSemilla + 7.0), azar2(gl_FragCoord.xy * 0.77 + uSemilla + 13.0),
+                   azar2(gl_FragCoord.xy * 1.91 + uSemilla + 29.0));
+  vec3 prem = min(floor(clamp(rgb, 0.0, 1.0) * a8 + azar), vec3(a8));
+  salidaColor = vec4(prem, a8) / 255.0;
 
-  // Relieve: casi nada, y nunca baja el que ya había.
-  salidaAltura = vec4(max(h0, min(h0 + 0.05 * as, 0.07 * A)), 0.0, 0.0, 1.0);
+  // Relieve: casi nada, nunca baja el que ya había, y solo donde de verdad quedó pintura.
+  float Ar = a8 / 255.0;
+  salidaAltura = vec4(max(h0, min(h0 + 0.05 * as, 0.07 * Ar)), 0.0, 0.0, 1.0);
 }`;
