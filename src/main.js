@@ -19,6 +19,7 @@ import { crearPaleta } from './paleta.js';
 import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
 import { crearMesa } from './mesa.js';
+import { crearGata } from './gata.js';
 import { borrarCuadro, guardarCuadro, leerCuadro } from './guardado.js';
 
 const lienzo = document.getElementById('lienzo');
@@ -118,6 +119,32 @@ function conectarGrupo(selector, atributo, inicial, alElegir) {
 
 const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'borrador', 'secador'];
 const AYUDAS = ['apagado', 'suave', 'fuerte'];
+const PELAJES = ['calico', 'tuxedo', 'naranja', 'gris', 'negra'];
+const NOMBRES_PELAJE = { calico: 'calicó', tuxedo: 'esmoquin', naranja: 'naranja', gris: 'gris', negra: 'negra' };
+
+// ---- La gata: pelaje y ronroneo (se recuerdan en este navegador) ----
+let iniciado = false; // los avisos solo salen con un toque tuyo, no al abrir la página
+const gata = crearGata(document.getElementById('gata'));
+conectarGrupo('.pelaje[data-pelaje]', 'pelaje', leer('pelaje', PELAJES, 'calico'), (v) => {
+  gata.fijarPelaje(v);
+  guardar('pelaje', v);
+  if (iniciado) avisarSuave(`Gata ${NOMBRES_PELAJE[v]}`, 1200);
+});
+const botonRonroneo = document.getElementById('ronroneo');
+let ronroneando = leer('ronroneo', ['si', 'no'], 'no') === 'si';
+function mostrarRonroneo() {
+  botonRonroneo.setAttribute('aria-pressed', String(ronroneando));
+  gata.fijarRonroneo(ronroneando);
+  sonido.ronronear(ronroneando);
+}
+mostrarRonroneo();
+botonRonroneo.addEventListener('click', () => {
+  ronroneando = !ronroneando;
+  guardar('ronroneo', ronroneando ? 'si' : 'no');
+  mostrarRonroneo();
+  const sinSonido = silenciado || volumenActual === 0;
+  avisarSuave(ronroneando ? (sinSonido ? 'Ronroneo activado (el sonido está silenciado)' : 'Ronroneo activado') : 'Ronroneo apagado', 1800);
+});
 
 conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES, 'redondo'), (v) => {
   pintura.fijarPincel(v);
@@ -143,7 +170,7 @@ lienzo.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado: se sigue sin captura */ }
   // El primer dedo de cada trazo guarda una copia del cuadro para poder deshacer (varios dedos juntos son un solo paso).
-  if (activos.size === 0) pintura.guardarPaso();
+  if (activos.size === 0) { pintura.guardarPaso(); gata.pintando(true); }
   const pt = estabilizador.empezar(e.pointerId, punto(e), e.timeStamp);
   activos.add(e.pointerId);
   pintura.empezarTrazo(e.pointerId, pt);
@@ -174,6 +201,7 @@ function terminar(e) {
   }
   pintura.terminarTrazo(e.pointerId);
   sonido.terminarRoce(e.pointerId);
+  if (activos.size === 0) gata.pintando(false);
 }
 lienzo.addEventListener('pointerup', terminar);
 lienzo.addEventListener('pointercancel', terminar);
@@ -428,4 +456,5 @@ botonEmpezar.addEventListener('click', () => {
 const detras = ['mesa'].map((id) => document.getElementById(id));
 for (const el of detras) el.inert = true;
 
+iniciado = true;
 if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora };

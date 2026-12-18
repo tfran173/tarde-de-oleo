@@ -9,6 +9,8 @@
 //  2. Un ambiente tranquilo: un colchón de acordes lentos, un soplo de aire y notas sueltas tipo caja de música.
 //     Se genera sin parar y nunca se repite, así que no hay un punto donde el loop "corte".
 //  3. Volumen y silencio. Todo pasa por una sola ganancia maestra.
+//  4. El ronroneo de la gata (opcional, apagado al principio): un zumbido grave a ~25 pulsos por segundo, que sube y
+//     baja despacio como una respiración. Pasa por la misma ganancia maestra: respeta el silencio y el volumen.
 //
 // Android Chrome (y todos los navegadores) no dejan sonar nada hasta que la persona toca la pantalla. El contexto
 // de audio se crea y se reanuda con el primer gesto que el navegador acepta (soltar el dedo, clic o tecla) y se
@@ -112,6 +114,18 @@ function crearEco(ctx, segundos) {
 }
 
 // ---- Ambiente: acordes lentos + aire + notas sueltas ----
+
+// Ronroneo: el "rr-rr" de un gato son ~25 pulsos por segundo con energía entre 50 y 400 Hz. Aquí es un tren de
+// pulsos de esa frecuencia (suavizado) más un soplo de aire al mismo ritmo. Va bajito: es compañía, no un efecto.
+const RONRONEO = {
+  pulsos: 24.5, // Hz
+  armonicos: 16, // cuántos múltiplos de la frecuencia base suman el pulso
+  techo: 380, // Hz: lo que pasa por encima se corta, para que quede redondo
+  nivel: 0.3, // volumen propio, por debajo del roce del pincel
+  respiracion: 0.23, // Hz: sube y baja como el pecho de la gata
+  entrada: 1.6, // s en aparecer
+  salida: 1.2, // s en apagarse
+};
 
 const ACORDES = [
   [146.83, 220.0, 329.63, 369.99], // Re mayor con novena
@@ -265,6 +279,8 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
   let voz = null; // cadena del roce del pincel
   let secador = null; // cadena del secador
   let ambiente = null;
+  let ronroneo = null; // cadena del ronroneo (solo existe mientras está encendido)
+  let quiereRonronear = false;
   let ruido = null;
   let vol = Math.max(0, Math.min(1, volumen));
   let mudo = silenciado;
@@ -298,12 +314,13 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     voz = crearVoz();
     secador = crearSecador();
     ambiente = crearAmbiente(ctx, master, ruido);
+    actualizarRonroneo(); // si estaba encendido de antes, empieza ahora que ya hay audio
 
     ctx.addEventListener('statechange', () => {
       // Si el sistema la pausa (llamada, pantalla apagada), el próximo toque la reanuda.
       if (ctx.state !== 'running') trazosSilenciar();
     });
-    if (import.meta.env.DEV) window.__sonidoDepurar = { ctx, master, voz, secador, ambiente };
+    if (import.meta.env.DEV) window.__sonidoDepurar = { ctx, master, voz, secador, ambiente, ronroneo: () => ronroneo };
   }
 
   function crearVoz() {
@@ -395,6 +412,99 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     fuente.connect(banda).connect(techo).connect(aire).connect(salida);
     fuente.start();
     return { salida, tonos, banda, techo, aire, motor };
+  }
+
+  // El ronroneo: pulsos graves + aire, los dos al mismo ritmo, bajo una "respiración" lenta. Se crea al encenderlo
+  // y se desarma al apagarlo, así que apagado no gasta nada.
+  function crearRonroneo() {
+    const P = RONRONEO;
+    const salida = ctx.createGain();
+    salida.gain.value = 0;
+    salida.connect(master);
+
+    // La respiración: el nivel sube y baja despacio (0,8 a 1).
+    const resp = ctx.createGain();
+    resp.gain.value = 0.9;
+    resp.connect(salida);
+    const lfoResp = ctx.createOscillator();
+    lfoResp.frequency.value = P.respiracion;
+    const lfoRespGan = ctx.createGain();
+    lfoRespGan.gain.value = 0.1;
+    lfoResp.connect(lfoRespGan).connect(resp.gain);
+
+    // Pulsos: una onda con los múltiplos de 24,5 Hz, cada vez más suaves.
+    const real = new Float32Array(P.armonicos + 1);
+    const imag = new Float32Array(P.armonicos + 1);
+    for (let n = 2; n <= P.armonicos; n++) imag[n] = 1 / Math.pow(n, 1.15); // sin la base: no se oye y gasta aire
+    const onda = ctx.createPeriodicWave(real, imag);
+    const pulso = ctx.createOscillator();
+    pulso.setPeriodicWave(onda);
+    pulso.frequency.value = P.pulsos;
+    const redondo = ctx.createBiquadFilter();
+    redondo.type = 'lowpass';
+    redondo.frequency.value = P.techo;
+    redondo.Q.value = 0.5;
+    const gPulso = ctx.createGain();
+    gPulso.gain.value = 0.55;
+    pulso.connect(redondo).connect(gPulso).connect(resp);
+
+    // Aire: ruido grave, abierto y cerrado al mismo ritmo de los pulsos.
+    const fuente = ctx.createBufferSource();
+    fuente.buffer = ruido;
+    fuente.loop = true;
+    fuente.playbackRate.value = 0.8;
+    const banda = ctx.createBiquadFilter();
+    banda.type = 'bandpass';
+    banda.frequency.value = 210;
+    banda.Q.value = 0.9;
+    const aire = ctx.createGain();
+    aire.gain.value = 0.5;
+    fuente.connect(banda).connect(aire).connect(resp);
+    const lfoAire = ctx.createOscillator();
+    lfoAire.frequency.value = P.pulsos;
+    const lfoAireGan = ctx.createGain();
+    lfoAireGan.gain.value = 0.4;
+    lfoAire.connect(lfoAireGan).connect(aire.gain);
+
+    // Un temblor mínimo en la frecuencia: ningún gato ronronea con reloj.
+    const lfoTono = ctx.createOscillator();
+    lfoTono.frequency.value = 0.37;
+    const lfoTonoGan = ctx.createGain();
+    lfoTonoGan.gain.value = 0.7;
+    lfoTono.connect(lfoTonoGan).connect(pulso.frequency);
+
+    const fuentes = [lfoResp, pulso, fuente, lfoAire, lfoTono];
+    for (const f of fuentes) f.start();
+    return { salida, fuentes };
+  }
+
+  // Lo que se pidió (quiereRonronear) y lo que suena (ronroneo) se ponen de acuerdo aquí.
+  function actualizarRonroneo() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (quiereRonronear) {
+      if (!ronroneo) ronroneo = crearRonroneo();
+      const r = ronroneo;
+      r.salida.gain.cancelScheduledValues(t);
+      r.salida.gain.setTargetAtTime(RONRONEO.nivel, t, RONRONEO.entrada / 3);
+    } else if (ronroneo) {
+      const r = ronroneo;
+      ronroneo = null;
+      r.salida.gain.cancelScheduledValues(t);
+      r.salida.gain.setTargetAtTime(0, t, RONRONEO.salida / 3);
+      // Cuando ya no se oye, se desarma todo (si el audio está en pausa, no se oye nada: se desarma ya).
+      const parar = () => {
+        if (ctx.state === 'running' && ctx.currentTime < t + RONRONEO.salida * 1.5) return setTimeout(parar, 300);
+        for (const f of r.fuentes) { try { f.stop(); } catch { /* ya parada */ } }
+        r.salida.disconnect();
+      };
+      setTimeout(parar, RONRONEO.salida * 1500);
+    }
+  }
+
+  function ronronear(valor) {
+    quiereRonronear = !!valor;
+    actualizarRonroneo(); // sin audio todavía no hace nada: arranca cuando el primer toque lo crea
   }
 
   // ---- Gestos: el navegador solo deja sonar tras un toque ----
@@ -587,9 +697,10 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     despertar,
     fijarVolumen,
     fijarSilencio,
+    ronronear,
     empezarRoce,
     moverRoce,
     terminarRoce,
-    estado: () => ({ contexto: ctx?.state ?? 'sin crear', volumen: vol, silenciado: mudo }),
+    estado: () => ({ contexto: ctx?.state ?? 'sin crear', volumen: vol, silenciado: mudo, ronroneo: !!ronroneo }),
   };
 }
