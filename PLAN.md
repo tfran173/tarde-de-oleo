@@ -45,6 +45,7 @@ Una etapa por conversación.
 | 6e | Pulir detalles: la gata reacciona y pasea, deshacer a un toque, rueda menos sensible, historial que sobrevive | ✅ Hecha (en revisión, pull request abierto) |
 | 6f | Capas, espátula nueva, gotero y arreglo del secador | ✅ Hecha (en revisión, pull request abierto) |
 | 6g | Spray (aerógrafo) y esponja | ✅ Hecha (en revisión, pull request abierto) |
+| 6h | Cinta de pintor, pincel seco, alisador, tamaño ajustable y puntero real | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -115,6 +116,22 @@ Además, los detalles que habían quedado pendientes: deshacer a un toque en el 
 - **Esponja:** un parche de contorno irregular con poros, que gira, cambia de tamaño y de reparto de poros en cada toque; deja relieve; con menos pintura tiene más agujeros; sonido sordo y esponjoso.
 - Las dos están en la bandeja de la mesa (ahora son 10 herramientas) y funcionan con capas, deshacer y rehacer, autoguardado y guardar PNG.
 **Prueba:** en PC y en celular, mantener el spray sobre azul oscuro con blanco (halo que crece en 2 segundos), pasar amarillo sobre azul (verde en el borde de la nube), dar varios toques de esponja y arrastrarla; deshacer, rehacer, recargar y guardar PNG.
+
+### 6h. Cinta de pintor, pincel seco, alisador, tamaño ajustable y puntero real ✅
+**Pedidos de Tomas:**
+1. **Cinta de pintor:** marcar una zona para pintar encima sin pasarse, para bordes rectos como un horizonte; poder quitar la cinta.
+2. **Pincel seco:** pinta "raspado", dejando ver la tela entre los pelos, para madera o rocas.
+3. **Espátula de alisado (de metal):** aplana la pintura para que no se noten tanto las líneas de los trazos, sin quitar toda la textura ni la sensación de óleo; no mueve ni quita color, solo baja un poco el relieve de las marcas.
+4. **Ajuste de tamaño (deslizador)** solo para las herramientas que no son variantes de tamaño (esponja, secador, spray, espátulas, borrador, pincel seco y similares); no para el fino ni el grande.
+5. **Puntero** que muestre el tamaño y la forma reales de la herramienta elegida (círculo, franja de espátula, etc.).
+Todo con capas, deshacer, autoguardado y bien en Android Chrome; cada herramienta nueva con su sonido suave.
+- **Cinta:** se arrastra una línea; cruza todo el lienzo y tapa el lado derecho del sentido en que se tendió (izquierda a derecha tapa lo de abajo). Hasta 6; con 4 se arma una ventana. Se quita tocándola, con "Quitar cinta" o "Quitar todas"; "Cambiar lado" invierte la última. Una línea casi recta (3 grados) se endereza sola.
+- **Pincel seco:** solo se pega en las cimas de los hilos de la tela, con rayas a lo largo del trazo y pintura delgada.
+- **Alisador:** baja el relieve de lo que pasa, con un "piso" de textura, sin tocar el color.
+- **Deslizador de tamaño** para plano, seco, espátula, alisador, esponja, spray, borrador y secador; cada uno recuerda su tamaño.
+- **Puntero** con la forma y el tamaño reales (la espátula y el alisador giran con la mano).
+- La bandeja pasa a **13 herramientas**: en pantallas angostas (celular, tablet) va en **dos estantes**.
+**Prueba:** tender un horizonte con la cinta y pintar el cielo pasando por encima (borde recto), quitarla y deshacer; rascar con el pincel seco sobre madera o roca; alisar un empaste y ver que los surcos bajan pero la textura sigue; mover el deslizador de la esponja o el spray y ver el puntero cambiar; recargar la página.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -454,3 +471,49 @@ Prueba en Android y publicación en GitHub Pages.
 - El spray mezcla solo con lo que hay en la capa elegida (como todas las herramientas): no mezcla con la pintura de otras capas.
 - Con 10 herramientas, los botones de la bandeja miden 38 px de ancho en celular (vertical y acostado; antes 41 a 44 px con 8) y el rótulo bajó a 0,56 rem para que "Borrador" y "Secador" no se pisen. Siguen siendo tan altos como la bandeja (más de 90 px), así que el área de toque es amplia.
 - `pruebas/fluidez.mjs` queda guardado para repetir la medición.
+
+## Registro de cinta, pincel seco, alisador, tamaño y puntero (6h)
+
+**Hecho**
+
+*Cinta de pintor* (`src/pintura.js`, `src/cintas.js`, `src/main.js`, `src/guardado.js`)
+- **Cómo se guarda:** cada cinta es una recta `{ x, y, nx, ny }` en píxeles CSS del lienzo (un punto y hacia dónde queda lo tapado). Hasta 6 (`MAX_CINTAS`). Se tiende arrastrando: tapa el lado **derecho** de ir del punto de partida al de llegada (de izquierda a derecha tapa lo de abajo). La recta cruza todo el lienzo: así lo libre es la intersección de los lados libres y 4 cintas arman una ventana.
+- **Cómo corta la pintura:** una textura de un solo canal (`R8`, "máscara": 1 = tapado) se dibuja en una pasada de pantalla completa cada vez que cambian las cintas o el tamaño de la ventana (`FS_MASCARA`, borde de 1 píxel para que las diagonales no tengan escalones). Todas las herramientas la leen en la unidad de textura 10: el shader de los pinceles (un `main` nuevo que multiplica color y altura por lo libre, así también frena al borrador), el secador (no se mueve ni se mezcla nada tapado, y los píxeles tapados no aportan su color al promedio), el spray y el alisador. Sin cintas, `uHayCinta` vale 0 y no se lee la textura.
+- **Historial y autoguardado:** poner, quitar y cambiar el lado son pasos del historial (tipo `'capas'` con `cinta: true`; no llevan pixeles, solo cómo estaban y cómo quedaron las cintas) y sobreviven a recargar como el paso de "capa agregada" (`{ tipo: 'cinta', antes, despues }` en `guardado.js`). Las cintas se guardan junto con el cuadro (`cintas`, sin cambiar `VERSION`: un cuadro sin ese campo no tiene cintas). "Lienzo nuevo" las quita y deshacerlo las devuelve.
+- **Dibujo y gestos** (`src/cintas.js`): un SVG encima del lienzo (no recibe toques ni sale en el PNG) con rayitas del lado tapado, la tira de cinta pegada a ese lado y una línea punteada en el borde libre; mientras arrastras se ve la cinta que se va a poner. Una línea a menos de 3 grados de horizontal o vertical se endereza. Un toque (sin arrastrar) sobre la tira quita esa cinta (14 px de holgura con el dedo, 6 con mouse). Botones: **Cambiar lado** y **Quitar cinta** (la última), y **Quitar todas** (solo con 2 o más). La primera vez que se elige la herramienta sale una pista.
+- **Sonido:** mientras se tiende, la voz de siempre con un perfil `cinta` (crujido de papel que se despega); al soltarla, un roce corto y un golpecito sordo; al quitarla, un despegue (`sonidoCinta` en `src/sonido.js`).
+
+*Pincel seco* (`FS_PINCEL` en `src/pintura.js`)
+- Una rama más del shader del pincel. Solo se pega en las **cimas de los hilos** de la tela: `pesoTela` es una copia de la trama de `FS_LUZ` (si cambias una, cambia la otra), así lo que se ve entre los pelos es la tela que de verdad se ve. Encima, rayas largas (ruido estirado a lo largo del trazo), una cantidad de pintura propia por cerda y manchas suaves; con menos carga rasca más.
+- **Fue necesario bajarle el relieve:** la primera versión tenía relieve de 0,2 a 0,5 y la pintura echaba sombra sobre la tela de los huecos (se veían grises: 155 en vez de 239). Ahora la altura es de 0,08 a 0,22, tan baja que no echa sombra, y los huecos muestran el lino limpio (color típico medido: 222, 216, 205).
+- Tamaño 46 px, 14 cerdas, paso de 7 % del tamaño. Un toque suelto deja una marca.
+
+*Alisador* (`src/alisador.js`, `alisar()` en `src/pintura.js`)
+- Una pasada de GPU como la del secador (una por estampa, la hoja cruzada al avance) pero **solo escribe en la textura de altura** (`drawBuffers([NONE, COLOR_ATTACHMENT1])`): el color no se lee ni se escribe, así que no puede moverse ni quitarse.
+- Cada píxel con pintura se acerca al **grosor** promedio de lo que tiene alrededor (altura dividida por el alfa, para que el borde del trazo no se hinche ni se coma la tela), mirando 14 puntos en 4 px. La fuerza (0,5 en el centro de la hoja) se multiplica por `smoothstep(0, 2 * piso, |diferencia|)`: lo que sobresale mucho se baja y lo que ya está parejo casi no se toca, por eso hay un **piso** de textura (0,03) y nunca queda lisa como plástico.
+- Tamaño 84 px, hoja de 17 % de grueso. Su sonido es un deslizar de metal parejo, más claro que la espátula.
+
+*Tamaño y puntero* (`src/pintura.js`, `src/puntero.js`, `src/main.js`, `index.html`)
+- `tamanoMin` / `tamanoMax` en `PINCELES` marcan las herramientas con deslizador: plano (20 a 120 px), seco (14 a 120), espátula (30 a 180), alisador (30 a 180), esponja (24 a 150), spray (40 a 260), borrador (10 a 150) y secador (40 a 260). **El fino, el redondo y el grande no tienen** (son el mismo pincel en tres medidas), tampoco el gotero ni la cinta. Cada herramienta guarda su tamaño en `localStorage` (`tamanos`). `fijarTamano` también rehace el número de cerdas.
+- La franja de opciones (debajo de la bandeja) tiene siempre el mismo alto, así la mesa no salta al cambiar de herramienta: en las que no tienen deslizador sale una nota. Mover el deslizador enseña un momento el puntero en el lienzo que queda sobre la mesa.
+- El **puntero** (un `<div>` que sigue al mouse, al lápiz o al dedo) dibuja la forma con dos trazos (claro y oscuro, se ve sobre cualquier color) con la medida de la huella visible: `huella` en cada herramienta, o `(1 + nitidez) / 2` del tamaño (el borde se suaviza desde `nitidez` hasta 1). La espátula y el alisador giran con la mano con la misma suavidad que el motor (`giro`).
+
+*Mesa y paleta*
+- La bandeja pasa a 13 herramientas. Con 1230 px de ancho o menos (y en celulares) va en **dos estantes**, uno sobre otro; en tablets verticales (hasta 900 px) y celulares, la mesa va en una sola columna. Los botones de las herramientas miden 44 px de ancho o más (y más de 80 de alto).
+- En la zona de mezcla de la paleta, el seco actúa como un pincel (radio de 16); el alisador y la cinta no hacen nada sobre la mezcla (no mueven color ni pintan).
+
+**Probado** (Chrome headless con Playwright, GPU por software: PC 1280 x 800 con mouse y Pixel 7 emulado 412 x 915 con un dedo de verdad por el protocolo de Chrome)
+- `pruebas/cinta.mjs` (47 comprobaciones en PC y en celular): la pintura se corta justo en la cinta (borde medido en el mismo píxel que la cinta, horizontal y en diagonal con 4 px de margen a cada lado), nada entra en lo tapado, quitarla deja pintar, deshacer y rehacer, capas, el borrador / secador / alisador / spray no tocan lo tapado (y sí lo libre), lienzo nuevo, **recargar** (la cinta sigue tapando y su paso se puede deshacer y rehacer), gestos de verdad (arrastrar, enderezar, tocar para quitar, tope de 6, "Quitar todas", ventana de cuatro cintas).
+- `pruebas/herramientas-nuevas.mjs` (75 en PC, 64 en celular): seco (cobertura de 50 %, 49 % sin pintura, relieve 0,16 contra 0,97 del redondo, huecos con el lino a 222, 216, 205, rayas, capas, deshacer, rehacer, recargar); alisador (colores **idénticos byte por byte**, grosor general igual, una pasada deja 53 % de la rugosidad y muchas pasadas 33 %: nunca lisa; solo toca donde pasa, no inventa pintura sobre la tela, capas, deshacer y rehacer idénticos); deslizador (aparece en las 8 herramientas que toca y no en las 4 que no, cambia el tamaño, con mouse, dedo y teclado, se recuerda al recargar); tamaño real (el puntero mide lo mismo que lo pintado: 91 contra 96 px, 36 contra 39, 116 contra 118, 48 contra 50, 70 contra 68) y forma de cada puntero; sonidos (los tres suenan al pintar y se callan al soltar, el seco más agudo y entrecortado que el alisador, ninguno fuerte, la cinta suena al tenderla y al quitarla y no suena en silencio).
+- `pruebas/mesa-pantallas.mjs`: 13 herramientas visibles, sin scroll de lado, de 36 x 44 px o más y sin pisarse en 7 tamaños de pantalla (360 x 640, 412 x 915, 915 x 412, 768 x 1024, 1024 x 768, 1280 x 800 y 1920 x 1080).
+- Las pruebas de antes siguen en verde: `secador-borde`, `capas` (PC y celular), `espatula-gotero`, `spray-esponja` (PC y celular; solo se actualizó el conteo de la bandeja de 10 a 13), `spray-manchas`. Consola sin errores ni avisos en todas. `npm run build` compila.
+- **Fluidez** (`pruebas/fluidez.mjs`, CPU frenada 4x, ver la advertencia de la etapa 6g sobre el ruido del emulador). Código de antes contra el nuevo, alternados 4 a 5 veces: redondo 18 contra 20 a 21 % de cuadros lentos y grande 27 contra 31 a 32 %, diferencias menores que la que hay entre repeticiones del mismo código (la última ronda dio 19,7 y 26,8 % en el nuevo contra 18,3 y 25,6 % del anterior); mediana de 16,7 ms. Herramientas nuevas: alisador 13 % (liviano: trabaja una zona chica y solo escribe la altura), seco 34 % (hace más cuentas por píxel que un pincel liso; está en el rango de la espátula y el grande), secador 54 % con mediana de 33 ms (como antes).
+
+**Pendiente / a tener en cuenta**
+- **Los sonidos nuevos no los he oído con oídos** (no hay salida de audio en esta sesión): se comprobó que suenan, que se callan al soltar y su tono relativo. Los números para ajustarlos están en `SONIDO_PINCEL` (`seco`, `alisador`, `cinta`) y en `sonidoCinta` de `src/sonido.js`.
+- **No probado en un Android real** (etapa 7): cómo se siente arrastrar la cinta y mover el deslizador con el dedo, y si el seco (el shader del pincel que más cuentas hace) va fluido en una GPU de gama media; si pesa, bajar el número de ruidos de la rama del seco en `FS_PINCEL`.
+- **La cinta es una recta que cruza todo el lienzo** (no un segmento ni una forma curva). Para zonas redondas o cóncavas no sirve; con cintas se arman rectángulos y otros polígonos convexos. Una máscara de selección dibujada a mano sería una etapa aparte.
+- **La cinta no sale en el PNG** (ni las rayitas ni el puntero): son solo de pantalla; el PNG es el cuadro con relieve y luz.
+- Con 13 herramientas, la mesa en el celular vertical es más alta que antes (dos estantes y la franja de tamaño): los botones de abajo (Deshacer, Guardar, volumen) quedan para bajar con el dedo dentro de la mesa. El deshacer rápido de arriba a la izquierda sigue ahí.
+- El deslizador de tamaño no cambia el radio de la huella sobre la zona de mezcla de la paleta (que es fija por herramienta).
+- El puntero de un lápiz con presión se achica con la presión solo mientras toca (como el trazo); al flotar se ve completo.

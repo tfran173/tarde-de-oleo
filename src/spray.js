@@ -24,6 +24,8 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uColor;    // copia de la pintura antes de esta pasada (alfa premultiplicado)
 uniform sampler2D uAltura;
+uniform sampler2D uMascara;  // 1 = tapado con cinta: ahí no cae pintura
+uniform float uHayCinta;
 uniform vec2 uRes;
 uniform vec2 uP0;            // dónde estaba la boquilla en el cuadro anterior (píxeles de la textura, y hacia abajo)
 uniform vec2 uP1;            // dónde está ahora
@@ -59,6 +61,7 @@ void main() {
     if (r2 < 1.0) libre *= 1.0 - uAlfa * (exp(-3.4 * r2) - 0.0334) / 0.9666;
   }
   float as = 1.0 - libre;
+  if (uHayCinta > 0.5) as *= 1.0 - texelFetch(uMascara, q0, 0).r;
   if (as < 1e-4) discard;   // fuera de la nube no se toca nada (así no se reescribe con una copia)
 
   // Lo que ya había y lo que cae se mezclan por su cantidad. Cae "as"; de lo que había queda (1 - as) de su pintura.

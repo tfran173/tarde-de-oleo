@@ -11,10 +11,14 @@
 //  7. Deshacer y rehacer, guardar PNG, lienzo nuevo y las capas (hasta 5, cada una con su color y su altura) viven en
 //     pintura.js; el guardado automático (src/guardado.js) deja las capas y la mezcla de la paleta en este navegador,
 //     así que siguen ahí al recargar.
-//  8. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
+//  8. La cinta de pintor (src/cintas.js dibuja las cintas encima del lienzo; pintura.js las usa como máscara), el puntero
+//     con la forma y el tamaño reales de cada herramienta (src/puntero.js) y el deslizador de tamaño viven aquí abajo.
+//  9. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
 //     Se abre con la rueda del mouse (PC) o con una pestañita abajo (celular).
 
-import { crearPintura } from './pintura.js';
+import { crearPintura, infoHerramienta } from './pintura.js';
+import { crearCintas, enderezar } from './cintas.js';
+import { crearPuntero } from './puntero.js';
 import { crearEstabilizador } from './estabilizador.js';
 import { crearPaleta } from './paleta.js';
 import { COLORES } from './mezcla.js';
@@ -66,6 +70,7 @@ const atajoDeshacer = document.getElementById('deshacer-rapido');
 const atajoRehacer = document.getElementById('rehacer-rapido');
 
 let pintura;
+let cintas = null; // el dibujo de las cintas sobre el lienzo (se arma más abajo)
 let capasListas = false; // la lista de capas de la mesa se arma más abajo
 try {
   // Al pintar, el pincel se va secando: se lo contamos a la paleta y se ve en la punta de los pinceles.
@@ -82,6 +87,7 @@ try {
       atajoRehacer.hidden = !puedeRehacer;
     },
     alCambiarCapas: (lista, maximo) => { if (capasListas) dibujarCapas(lista, maximo); }, // la primera vez llega antes de armar la lista
+    alCambiarCintas: (lista) => { listaCintas = lista; cintas?.poner(lista); actualizarBotonesCinta?.(); }, // llega antes de armar las cintas
     alModificar: () => marcarCambio(),
   });
 } catch (err) {
@@ -129,7 +135,7 @@ function conectarGrupo(selector, atributo, inicial, alElegir) {
   return elegir;
 }
 
-const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'esponja', 'spray', 'borrador', 'secador', 'cuentagotas'];
+const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'seco', 'espatula', 'alisador', 'esponja', 'spray', 'borrador', 'secador', 'cuentagotas', 'cinta'];
 const AYUDAS = ['apagado', 'suave', 'fuerte'];
 const PELAJES = ['calico', 'tuxedo', 'naranja', 'gris', 'negra'];
 const NOMBRES_PELAJE = { calico: 'calicó', tuxedo: 'esmoquin', naranja: 'naranja', gris: 'gris', negra: 'negra' };
@@ -164,21 +170,136 @@ botonRonroneo.addEventListener('click', () => {
   avisarSuave(ronroneando ? (sinSonido ? 'Ronroneo activado (el sonido está silenciado)' : 'Ronroneo activado') : 'Ronroneo apagado', 1800);
 });
 
+// ---- Tamaño de las herramientas (se recuerda en este navegador) ----
+// Solo las que no son variantes de tamaño de otra (ver tamanoMin en pintura.js) tienen deslizador: el fino, el redondo y el
+// grande ya son el mismo pincel en tres medidas.
+try {
+  const guardados = JSON.parse(localStorage.getItem('tamanos') ?? '{}');
+  for (const [n, v] of Object.entries(guardados ?? {})) pintura.fijarTamano(n, Number(v));
+} catch { /* sin almacenamiento o dato roto: se usan los tamaños de siempre */ }
+function guardarTamano(nombre, px) {
+  try {
+    const todos = JSON.parse(localStorage.getItem('tamanos') ?? '{}') ?? {};
+    todos[nombre] = px;
+    localStorage.setItem('tamanos', JSON.stringify(todos));
+  } catch { /* no pasa nada */ }
+}
+
+const NOMBRES_HERRAMIENTA = {
+  plano: 'pincel plano', seco: 'pincel seco', espatula: 'espátula', alisador: 'alisador', esponja: 'esponja', spray: 'spray',
+  borrador: 'borrador', secador: 'secador',
+};
+const NOTAS_HERRAMIENTA = {
+  fino: 'El fino, el redondo y el grande son el mismo pincel en tres tamaños: elige el que necesites',
+  redondo: 'El fino, el redondo y el grande son el mismo pincel en tres tamaños: elige el que necesites',
+  grande: 'El fino, el redondo y el grande son el mismo pincel en tres tamaños: elige el que necesites',
+  cuentagotas: 'Toca un color del lienzo para cargarlo en el pincel',
+};
+
+const filaTamano = document.getElementById('tamano-fila');
+const filaCinta = document.getElementById('cinta-fila');
+const notaOpciones = document.getElementById('opciones-nota');
+const rangoTamano = document.getElementById('tamano');
+const valorTamano = document.getElementById('tamano-valor');
+const botonCintaLado = document.getElementById('cinta-lado');
+const botonCintaQuitar = document.getElementById('cinta-quitar');
+const botonCintaTodas = document.getElementById('cinta-todas');
+let hintCinta = false;
+let mostrarOpciones = null; // se arman más abajo (la primera elección de herramienta ocurre antes)
+let puntero = null;
+let listaCintas = [];
+
 // El cuentagotas no pinta: toma un color del lienzo y, al soltar, se vuelve a la herramienta de antes. No se recuerda
 // al recargar (se abriría con una herramienta que no pinta).
 let herramientaAnterior = 'redondo';
-const elegirHerramienta = conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES.slice(0, -1), 'redondo'), (v) => {
+const elegirHerramienta = conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES.filter((n) => n !== 'cuentagotas'), 'redondo'), (v) => {
   pintura.fijarPincel(v);
   lienzo.dataset.herramienta = v;
   if (v !== 'cuentagotas') {
     herramientaAnterior = v;
     guardar('pincel', v);
   }
+  mostrarOpciones?.();
+  puntero?.herramienta(v);
+  if (v === 'cinta' && iniciado && !hintCinta) { // la cinta no se explica sola: la primera vez de cada visita, una pista
+    hintCinta = true;
+    avisarSuave('Cinta: arrastra una línea. De izquierda a derecha tapa lo de abajo', 3400);
+  }
 });
 conectarGrupo('[data-ayuda]', 'ayuda', leer('ayuda', AYUDAS, 'suave'), (v) => {
   estabilizador.fijarNivel(v);
   guardar('ayuda', v);
 });
+
+// ---- Franja de opciones: el tamaño (solo para las herramientas que no son variantes de tamaño) o la cinta ----
+
+function pintarRango() {
+  const min = Number(rangoTamano.min);
+  const max = Number(rangoTamano.max);
+  const v = Number(rangoTamano.value);
+  rangoTamano.style.setProperty('--lleno', `${((v - min) / Math.max(1, max - min)) * 100}%`);
+  valorTamano.textContent = String(v);
+  rangoTamano.setAttribute('aria-valuetext', `${v} píxeles`);
+}
+
+mostrarOpciones = function mostrarOpcionesFn() {
+  const h = pintura.herramienta();
+  const info = infoHerramienta(h);
+  const conTamano = !!info?.ajustable;
+  filaTamano.hidden = !conTamano;
+  filaCinta.hidden = h !== 'cinta';
+  notaOpciones.hidden = conTamano || h === 'cinta';
+  if (conTamano) {
+    rangoTamano.min = String(info.min);
+    rangoTamano.max = String(info.max);
+    rangoTamano.value = String(info.tamano);
+    rangoTamano.setAttribute('aria-label', `Tamaño del ${NOMBRES_HERRAMIENTA[h] ?? h}`);
+    pintarRango();
+  } else {
+    notaOpciones.textContent = NOTAS_HERRAMIENTA[h] ?? 'Esta herramienta no necesita ajustes';
+  }
+  actualizarBotonesCinta();
+};
+
+function actualizarBotonesCinta() {
+  const hay = listaCintas.length > 0;
+  botonCintaLado.disabled = !hay;
+  botonCintaQuitar.disabled = !hay;
+  botonCintaTodas.hidden = listaCintas.length < 2;
+}
+
+// El deslizador cambia el tamaño de la herramienta elegida, y el puntero lo muestra al instante.
+let temporizadorVista = 0;
+rangoTamano.addEventListener('input', () => {
+  const h = pintura.herramienta();
+  const px = pintura.fijarTamano(h, Number(rangoTamano.value));
+  if (px === null) return;
+  guardarTamano(h, px);
+  pintarRango();
+  puntero.refrescar(h);
+  if (!puntero.esVisible() || puntero.tipo() === 'touch') { // sin puntero a la vista, se enseña un momento en el lienzo que queda arriba de la mesa
+    const r = lienzo.getBoundingClientRect();
+    const abajo = Math.min(r.bottom, mesa.getBoundingClientRect().top);
+    puntero.mostrarEn(r.left + r.width / 2, r.top + Math.max(60, (abajo - r.top) / 2));
+    clearTimeout(temporizadorVista);
+    temporizadorVista = setTimeout(() => puntero.ocultar(), 1300);
+  }
+});
+
+// ---- Puntero con la forma y el tamaño reales de la herramienta ----
+puntero = crearPuntero({
+  elemento: document.getElementById('puntero'),
+  grupo: document.getElementById('puntero-giro'),
+  info: (n) => infoHerramienta(n) ?? { forma: n, tamano: 14, huella: 1, aspecto: 1, angulo: 0, giro: 0.8 },
+});
+puntero.refrescar(pintura.herramienta());
+mostrarOpciones();
+if (import.meta.env.DEV) window.__puntero = puntero;
+
+// ---- Cintas de pintor (el dibujo encima del lienzo) ----
+cintas = crearCintas({ svg: document.getElementById('cintas'), lienzo, ancho: pintura.anchoCinta });
+cintas.poner(pintura.cintas());
+if (import.meta.env.DEV) window.__cintas = cintas;
 
 // ---- Entrada: Pointer Events (mouse, dedo y lápiz con la misma API) ----
 
@@ -214,8 +335,59 @@ function terminarGota() {
   }
 }
 
+// ---- Cinta de pintor: arrastra una línea recta; el lado derecho de ir de donde empiezas a donde sueltas queda tapado ----
+// (de izquierda a derecha se tapa lo de abajo). Un toque sobre una cinta ya puesta la quita.
+let gestoCinta = null; // { id, x0, y0, x1, y1, arrastro, sonando }
+
+function moverCinta(e) {
+  const pt = punto(e);
+  const g = gestoCinta;
+  [g.x1, g.y1] = enderezar(g.x0, g.y0, pt.x, pt.y);
+  if (!g.arrastro && Math.hypot(pt.x - g.x0, pt.y - g.y0) < 12) return; // todavía es un toque
+  g.arrastro = true;
+  cintas.previsualizar(g.x0, g.y0, g.x1, g.y1);
+  if (!g.sonando) { g.sonando = true; sonido.empezarRoce(g.id, 'cinta'); }
+  sonido.moverRoce(g.id, { x: pt.x, y: pt.y, p: 1 }, 1);
+}
+
+function terminarCinta(e) {
+  const g = gestoCinta;
+  gestoCinta = null;
+  cintas.previsualizar(null);
+  if (g.sonando) sonido.terminarRoce(g.id);
+  if (e.type === 'pointercancel') return;
+  if (g.arrastro) {
+    const r = pintura.ponerCinta(g.x0, g.y0, g.x1, g.y1);
+    if (r === 'llena') avisarSuave(`Ya hay ${pintura.maxCintas} cintas. Quita alguna para poner otra`, 2600);
+    else if (r !== 'corta') {
+      sonido.cinta('poner');
+      avisarSuave('Cinta puesta. Pintas del lado sin rayitas', 2200);
+    }
+    return;
+  }
+  const pt = punto(e);
+  const i = pintura.cintaCerca(pt.x, pt.y, e.pointerType === 'mouse' ? 6 : 14);
+  if (i >= 0) {
+    pintura.quitarCinta(i);
+    sonido.cinta('quitar');
+    avisarSuave('Cinta quitada. Puedes deshacerlo', 2000);
+  } else {
+    avisarSuave('Arrastra una línea sobre el lienzo para tender la cinta', 2400);
+  }
+}
+
 lienzo.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (pintura.herramienta() === 'cinta') {
+    if (gestoCinta) return;
+    sonido.despertar();
+    try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
+    const pt = punto(e);
+    gestoCinta = { id: e.pointerId, x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, arrastro: false, sonando: false };
+    pista.classList.add('oculta');
+    e.preventDefault();
+    return;
+  }
   if (pintura.herramienta() === 'cuentagotas') {
     if (goteo) return;
     try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
@@ -243,6 +415,11 @@ lienzo.addEventListener('pointerdown', (e) => {
 });
 
 lienzo.addEventListener('pointermove', (e) => {
+  if (gestoCinta && e.pointerId === gestoCinta.id) {
+    moverCinta(e);
+    e.preventDefault();
+    return;
+  }
   if (goteo && e.pointerId === goteo.id) {
     tomarGota(e);
     e.preventDefault();
@@ -259,6 +436,10 @@ lienzo.addEventListener('pointermove', (e) => {
 });
 
 function terminar(e) {
+  if (gestoCinta && e.pointerId === gestoCinta.id) {
+    terminarCinta(e);
+    return;
+  }
   if (goteo && e.pointerId === goteo.id) {
     terminarGota();
     return;
@@ -277,6 +458,18 @@ function terminar(e) {
 lienzo.addEventListener('pointerup', terminar);
 lienzo.addEventListener('pointercancel', terminar);
 lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// El puntero con la forma de la herramienta: con mouse o lápiz sigue a la mano aunque no esté apretando; con el dedo solo
+// aparece mientras toca (y se va al soltar).
+function moverPuntero(e) {
+  if (e.pointerType === 'touch' && !(e.buttons & 1) && e.type !== 'pointerdown') return;
+  document.body.classList.toggle('puntero-propio', e.pointerType !== 'touch');
+  puntero.mover(e.clientX, e.clientY, { presion: e.pressure, pulsado: (e.buttons & 1) === 1, tipoPuntero: e.pointerType });
+}
+lienzo.addEventListener('pointermove', moverPuntero, { passive: true });
+lienzo.addEventListener('pointerdown', moverPuntero, { passive: true });
+lienzo.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' || !(e.buttons & 1)) puntero.ocultar(); });
+for (const tipo of ['pointerup', 'pointercancel']) lienzo.addEventListener(tipo, (e) => { if (e.pointerType === 'touch') puntero.ocultar(); });
 
 // Si la mano se queda quieta sin soltar, el pincel alcanza al puntero poco a poco.
 let relajando = false;
@@ -425,6 +618,25 @@ document.getElementById('lienzo-nuevo').addEventListener('click', () => {
   if (activos.size) return;
   pintura.lienzoNuevo();
   avisarSuave('Lienzo nuevo. Puedes deshacerlo');
+});
+
+// ---- Botones de la cinta: la última puesta cambia de lado o se quita; con 2 o más también "Quitar todas" ----
+botonCintaLado.addEventListener('click', () => {
+  if (activos.size || !listaCintas.length) return;
+  pintura.voltearCinta(listaCintas.length - 1);
+  avisarSuave('Ahora se tapa el otro lado', 1500);
+});
+botonCintaQuitar.addEventListener('click', () => {
+  if (activos.size || !listaCintas.length) return;
+  pintura.quitarCinta(listaCintas.length - 1);
+  sonido.cinta('quitar');
+  avisarSuave('Cinta quitada. Puedes deshacerlo', 2000);
+});
+botonCintaTodas.addEventListener('click', () => {
+  if (activos.size || !listaCintas.length) return;
+  pintura.quitarCintas();
+  sonido.cinta('quitar');
+  avisarSuave('Cintas quitadas. Puedes deshacerlo', 2000);
 });
 
 // ---- Capas ----

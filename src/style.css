@@ -432,7 +432,7 @@ html, body {
 
 /* Celular en vertical (y ventanas angostas): todo en una columna, con la paleta casi a todo el ancho
    (diez colores necesitan bolitas del tamaño de un dedo). */
-@media (max-width: 760px) and (orientation: portrait) {
+@media (max-width: 900px) and (orientation: portrait) {
   #mesa {
     --pw: clamp(200px, min(calc(100vw - 48px), 36dvh), 290px);
     --alto-pinceles: clamp(92px, 13dvh, 118px);
@@ -853,7 +853,7 @@ html, body {
 #ronroneo[aria-pressed='true'] { background: rgba(196, 122, 90, 0.28); border-color: var(--terracota); }
 #ronroneo[aria-pressed='true'] svg { fill: var(--terracota); }
 
-@media (max-width: 760px) and (orientation: portrait) {
+@media (max-width: 900px) and (orientation: portrait) {
   #gata-ajustes { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
   #gata-ajustes .etiqueta { max-width: 3.2em; line-height: 1.2; }
   #marco { --gata-ancho: 96px; }
@@ -929,4 +929,164 @@ html, body {
 }
 @media (prefers-reduced-motion: reduce) {
   .capa, #mesa .capa button, #capas-acciones button { transition: none; }
+}
+
+/* ---- Herramientas nuevas: pincel seco, alisador y cinta de pintor; tamaño; puntero ---- */
+
+/* Los pinceles van en dos estantes (para que quepan 13 sin achicarlos). En una ventana ancha los dos estantes se ven
+   como una sola bandeja; en pantallas angostas (celular, tablet) quedan uno sobre otro. */
+.estante { display: contents; }
+#pinceles .pincel { width: 42px; } /* 13 herramientas en una sola bandeja: un poco más angostas que antes */
+
+/* La cinta de pintor (el rollo) */
+#pinceles .cinta-rollo { fill: #e8d9ab; }
+#pinceles .cinta-borde { fill: none; stroke: rgba(120, 96, 52, 0.55); stroke-width: 1; }
+#pinceles .cinta-vuelta { fill: none; stroke: rgba(150, 122, 70, 0.4); stroke-width: 0.8; }
+#pinceles .cinta-hueco { fill: #3a342e; stroke: rgba(80, 66, 40, 0.6); stroke-width: 0.8; }
+#pinceles .cinta-cola { fill: #efe1b6; stroke: rgba(120, 96, 52, 0.5); stroke-width: 0.8; stroke-linejoin: round; }
+#pinceles .cinta-brillo { fill: none; stroke: rgba(255, 252, 238, 0.75); stroke-width: 1.8; stroke-linecap: round; }
+
+/* Franja de opciones de la herramienta elegida: el alto es fijo, así la mesa no salta al cambiar de herramienta */
+#opciones {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  width: 100%;
+  max-width: 460px;
+}
+.nota-opciones { margin: 0; text-align: center; font-size: 0.8rem; line-height: 1.3; letter-spacing: 0.02em; color: rgba(245, 239, 230, 0.6); }
+.opciones-fila { display: flex; align-items: center; gap: 10px; width: 100%; }
+.opciones-fila[hidden], .nota-opciones[hidden] { display: none; }
+#tamano-fila { flex-wrap: nowrap; }
+#tamano-fila .etiqueta { flex: none; font-size: 0.78rem; letter-spacing: 0.06em; color: rgba(245, 239, 230, 0.75); }
+.valor-tamano { flex: none; min-width: 3.4em; text-align: right; font-size: 0.82rem; font-variant-numeric: tabular-nums; color: rgba(245, 239, 230, 0.8); }
+.valor-tamano::after { content: ' px'; opacity: 0.6; }
+
+/* Deslizador de tamaño: igual al del volumen (alto de 44 px para que el dedo acierte, con la línea fina al centro) */
+#tamano {
+  --lleno: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 90px;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none; /* el dedo mueve la barra y no hace scroll */
+  -webkit-tap-highlight-color: transparent;
+}
+#tamano:focus-visible { outline: 2px solid var(--crema); outline-offset: 2px; }
+#tamano::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--terracota) var(--lleno), rgba(245, 239, 230, 0.25) var(--lleno));
+}
+#tamano::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border-radius: 50%;
+  border: 2px solid var(--terracota);
+  background: var(--crema);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+#tamano::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(245, 239, 230, 0.25); }
+#tamano::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--terracota); }
+#tamano::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--terracota); background: var(--crema); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+
+/* Botones de la cinta */
+#cinta-fila { flex-wrap: wrap; justify-content: center; gap: 8px; }
+#cinta-fila button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid rgba(245, 239, 230, 0.2);
+  border-radius: 14px;
+  background: transparent;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+#cinta-fila button[hidden] { display: none; }
+#cinta-fila button:hover { background: rgba(245, 239, 230, 0.08); }
+#cinta-fila button:disabled { opacity: 0.32; cursor: default; }
+#cinta-fila svg { width: 18px; height: 18px; fill: none; stroke: var(--crema); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Cintas sobre el lienzo (SVG del mismo tamaño que el lienzo; lo coloca main.js) */
+#cintas { position: absolute; z-index: 1; pointer-events: none; overflow: hidden; border-radius: 3px; }
+#cintas .velo { fill: url(#cinta-rayas); }
+#cintas .tira { fill: #ead9a4; fill-opacity: 0.94; stroke: rgba(122, 96, 48, 0.55); stroke-width: 0.8; }
+#cintas .sombra-tira { stroke: rgba(40, 30, 10, 0.28); stroke-width: 2.4; fill: none; }
+#cintas .borde-libre { stroke: rgba(46, 42, 38, 0.55); stroke-width: 1; stroke-dasharray: 5 4; fill: none; }
+#cintas .nueva { opacity: 0.8; }
+
+/* El puntero: la forma y el tamaño reales de la herramienta (los pone main.js). Con mouse o lápiz reemplaza a la cruz. */
+#puntero {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+#puntero.visible { opacity: 1; }
+#puntero svg { position: absolute; left: 0; top: 0; overflow: visible; }
+#puntero .p-claro { fill: none; stroke: rgba(255, 255, 255, 0.92); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+#puntero .p-oscuro { fill: none; stroke: rgba(36, 30, 26, 0.9); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+#puntero .p-punteado { stroke-dasharray: 5 4; }
+#puntero .p-relleno { fill: rgba(255, 255, 255, 0.07); stroke: none; }
+body.puntero-propio #lienzo { cursor: none; }
+
+/* Pantallas angostas (celular, tablet): dos estantes, uno sobre otro */
+@media (max-width: 1230px) {
+  #pinceles { flex-direction: column; align-items: stretch; height: auto; gap: 8px; padding: 0 2px; }
+  #pinceles::after { display: none; }
+  .estante {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-around;
+    height: var(--alto-pinceles, var(--ph));
+    min-width: 308px; /* 7 herramientas de 44 px: sin esto la columna se encoge hasta lo mínimo en tablets y celulares acostados */
+  }
+  .estante::after { /* frente de la bandeja de este estante */
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 26px;
+    border-radius: 8px 8px 12px 12px;
+    background:
+      linear-gradient(180deg, rgba(255, 244, 224, 0.35), rgba(255, 244, 224, 0) 35%),
+      linear-gradient(90deg, #b99068, #d3b28a 40%, #c09a70);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(92, 62, 34, 0.35);
+    pointer-events: none;
+    z-index: 1;
+  }
+  #pinceles .pincel { flex: 1 1 44px; width: auto; max-width: 62px; min-width: 0; }
+  #pinceles .estante .rotulo { bottom: 4px; }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  #mesa { --alto-pinceles: clamp(80px, 10dvh, 98px); --pw: clamp(190px, min(calc(100vw - 48px), 32dvh), 270px); }
+  #pinceles { width: 100%; padding: 0 2px; }
+  .estante { min-width: 0; } /* en vertical la bandeja ocupa todo el ancho que hay, sea cual sea */
+  #pinceles .rotulo { font-size: 0.6rem; }
+  .zona-pinceles { gap: 6px; }
+}
+@media (max-height: 460px) {
+  #mesa { --alto-pinceles: clamp(72px, 24dvh, 96px); }
+  #pinceles .pincel { max-width: 52px; }
+  #pinceles .rotulo { font-size: 0.56rem; }
+  #opciones { min-height: 44px; }
+  #cinta-fila button { min-height: 40px; padding: 0 10px; font-size: 0.78rem; }
 }

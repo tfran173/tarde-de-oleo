@@ -19,6 +19,8 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uColor;    // copia de la pintura antes de esta pasada (alfa premultiplicado)
 uniform sampler2D uAltura;
+uniform sampler2D uMascara;  // 1 = tapado con cinta: ahí no se toca nada, y su color tampoco se arrastra
+uniform float uHayCinta;
 uniform vec2 uRes;
 uniform float uRadio;        // qué tan lejos mira cada píxel (píxeles de la textura)
 uniform float uFuerza;       // cuánto se acerca al promedio en esta pasada (0..1)
@@ -39,6 +41,7 @@ void main() {
 
   // El aire sopla fuerte en el centro y se apaga hacia el borde.
   float m = (1.0 - smoothstep(0.5, 1.0, length(vUv))) * uFuerza;
+  if (uHayCinta > 0.5) m *= 1.0 - texelFetch(uMascara, q0, 0).r;
 
   float ks[BANDAS];
   for (int k = 0; k < BANDAS; k++) ks[k] = 0.0;
@@ -51,6 +54,7 @@ void main() {
     float ang = float(i) * 2.39996 + uGiro;
     vec2 o = vec2(cos(ang), sin(ang)) * rr * uRadio;
     ivec2 q = clamp(ivec2(floor(gl_FragCoord.xy + o)), ivec2(0), ivec2(uRes) - 1);
+    if (uHayCinta > 0.5 && texelFetch(uMascara, q, 0).r > 0.5) continue;   // lo que está bajo la cinta no se mezcla
     vec4 c = texelFetch(uColor, q, 0);
     float h = texelFetch(uAltura, q, 0).r;
     float k = 1.0 - 0.65 * rr * rr;

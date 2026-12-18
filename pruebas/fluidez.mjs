@@ -9,7 +9,7 @@ import { abrir, ok, trazo } from './ayuda.mjs';
 
 const movil = process.argv.includes('--movil');
 const pedidas = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const HERRAMIENTAS = pedidas.length ? pedidas : ['fino', 'redondo', 'plano', 'grande', 'espatula', 'secador', 'spray', 'esponja'];
+const HERRAMIENTAS = pedidas.length ? pedidas : ['fino', 'redondo', 'plano', 'grande', 'seco', 'espatula', 'alisador', 'secador', 'spray', 'esponja'];
 const { navegador, contexto, pagina, errores } = await abrir({ movil });
 const cdp = await contexto.newCDPSession(pagina);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
