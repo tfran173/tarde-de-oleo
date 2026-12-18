@@ -35,6 +35,19 @@
 
           <section class="zona zona-pinceles" aria-label="Pinceles">
           <div id="pinceles" role="group" aria-label="Pincel">
+            <button type="button" class="pincel" data-pincel="fino" aria-pressed="false" aria-label="Pincel fino, para detalles">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path class="cerdas" d="M22 4 C23.4 14 24.8 30 24.8 52 L19.2 52 C19.2 30 20.6 14 22 4 Z" fill="url(#g-cerdas)" />
+                <path class="tinta" d="M22 4 C22.9 10 23.6 18 23.9 28 L20.1 28 C20.4 18 21.1 10 22 4 Z" />
+                <path d="M21 14 L20.7 50 M23 14 L23.3 50" class="hebras" />
+                <path d="M19.2 52 L24.8 52 L24.2 86 L19.8 86 Z" fill="url(#g-metal)" />
+                <path d="M19.3 59 L24.7 59 M19.5 63 L24.5 63" class="surco" />
+                <path d="M19.8 86 C19 106 18.6 124 19.4 142 C19.9 153 20.8 162 22 164 C23.2 162 24.1 153 24.6 142 C25.4 124 25 106 24.2 86 Z" fill="url(#g-madera)" />
+                <path d="M19.5 150 C20.2 157 21 162 22 164 C23 162 23.8 157 24.5 150 C23 152 21 152 19.5 150 Z" class="punta-mango" />
+                <path d="M20.7 92 C20.3 108 20.2 124 20.8 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Fino</span>
+            </button>
             <button type="button" class="pincel" data-pincel="redondo" aria-pressed="true" aria-label="Pincel redondo">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path class="cerdas" d="M22 3 C27 12 31 26 31 50 L13 50 C13 26 17 12 22 3 Z" fill="url(#g-cerdas)" />
@@ -61,6 +74,19 @@
               </svg>
               <span class="rotulo">Plano</span>
             </button>
+            <button type="button" class="pincel" data-pincel="grande" aria-pressed="false" aria-label="Pincel grande redondo, para rellenar fondos">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path class="cerdas" d="M22 5 C32 8 40 22 40 50 L4 50 C4 22 12 8 22 5 Z" fill="url(#g-cerdas)" />
+                <path class="tinta" d="M22 5 C31 8 38 20 39 36 L5 36 C6 20 13 8 22 5 Z" />
+                <path d="M12 16 L10.5 48 M17 10 L16 49 M22 8 L22 49 M27 10 L28 49 M32 16 L33.5 48" class="hebras" />
+                <path d="M4 50 L40 50 L35 86 L9 86 Z" fill="url(#g-metal)" />
+                <path d="M4.6 57 L39.4 57 M5.4 62 L38.6 62" class="surco" />
+                <path d="M9 86 C8 106 9 126 12 142 C14 153 18 162 22 164 C26 162 30 153 32 142 C35 126 36 106 35 86 Z" fill="url(#g-madera)" />
+                <path d="M12.6 148 C14.4 156 18 162 22 164 C26 162 29.6 156 31.4 148 C27 151 17 151 12.6 148 Z" class="punta-mango" />
+                <path d="M15.4 92 C14.2 110 14.4 126 16.4 142" class="brillo" />
+              </svg>
+              <span class="rotulo">Grande</span>
+            </button>
             <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path d="M22 3 C30 12 38 26 36 36 C34 45 28 50 22 53 C16 50 10 45 8 36 C6 26 14 12 22 3 Z" fill="url(#g-acero)" class="hoja" />
@@ -73,6 +99,33 @@
                 <path d="M19 98 C18 112 17.6 126 18.4 140" class="brillo" />
               </svg>
               <span class="rotulo">Espátula</span>
+            </button>
+            <button type="button" class="pincel" data-pincel="borrador" aria-pressed="false" aria-label="Borrador">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M11 22 C11 7 33 7 33 22 L33 56 L11 56 Z" fill="url(#g-goma)" class="goma" />
+                <path d="M15 17 C17 12 22 11 27 12 M14 27 L30 25 M16 36 L29 38" class="roce-goma" />
+                <path d="M11 56 L33 56 L31 90 L13 90 Z" fill="url(#g-metal)" />
+                <path d="M11.6 63 L32.4 63 M12.2 68 L31.8 68 M12.8 73 L31.2 73" class="surco" />
+                <path d="M13 90 C12 108 12 124 14 140 C15 152 18 162 22 164 C26 162 29 152 30 140 C32 124 32 108 31 90 Z" fill="url(#g-madera)" />
+                <path d="M14 148 C15.5 156 18.5 162 22 164 C25.5 162 28.5 156 30 148 C26 151 18 151 14 148 Z" class="punta-mango" />
+                <path d="M16.6 96 C15.6 112 15.6 126 17 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Borrador</span>
+            </button>
+            <button type="button" class="pincel" data-pincel="secador" aria-pressed="false" aria-label="Secador: mezcla los colores y suaviza el relieve">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M22 44 L35 44 L34.4 140 C34.2 151 31.4 160 28.6 163 C25.4 160 22.6 152 22.4 142 Z" fill="url(#g-secador)" class="mango-sec" />
+                <path d="M25.6 66 L25.8 138" class="brillo" />
+                <rect x="23.4" y="76" width="11" height="8.5" rx="4.2" class="boton-sec" />
+                <path d="M23.6 100 L34 100 M23.5 105 L34 105 M23.5 110 L34 110" class="juntura-sec" />
+                <path d="M43 18 C43 10 38.5 6.5 32 6.5 L17 8.5 C11.5 9.5 8 12.5 7 16 L7 38 C8 42 11.5 45 17 46 L32 48 C38.5 48 43 44.5 43 36 Z" fill="url(#g-secador)" class="cuerpo-sec" />
+                <path d="M11 17 C13 13 17 12 25 12 L36 12" class="brillo" />
+                <path d="M7 14 L1.8 19 L1.8 35 L7 40 Z" fill="url(#g-metal)" class="boca-sec" />
+                <path d="M3.6 20.6 L3.6 33.4 M5.4 18 L5.4 36" class="surco" />
+                <path d="M7.4 14.6 L7.4 39.4" class="juntura-sec" />
+                <path d="M33.5 15 L33.5 39 M36.4 14.2 L36.4 40 M39.3 15.4 L39.3 38.6" class="juntura-sec" />
+              </svg>
+              <span class="rotulo">Secador</span>
             </button>
           </div>
           </section>
@@ -150,6 +203,14 @@
           <linearGradient id="g-cerdas" x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stop-color="#C9B58E" /><stop offset="0.5" stop-color="#EADDC0" />
             <stop offset="1" stop-color="#B5A07A" />
+          </linearGradient>
+          <linearGradient id="g-goma" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#D79C90" /><stop offset="0.35" stop-color="#F3CFC4" />
+            <stop offset="0.7" stop-color="#E5ADA0" /><stop offset="1" stop-color="#C98A7D" />
+          </linearGradient>
+          <linearGradient id="g-secador" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#8E4B31" /><stop offset="0.3" stop-color="#D98A68" />
+            <stop offset="0.6" stop-color="#C47A5A" /><stop offset="1" stop-color="#8A4A33" />
           </linearGradient>
           <linearGradient id="g-acero" x1="0" x2="1" y1="0" y2="1">
             <stop offset="0" stop-color="#F7F6F3" /><stop offset="0.5" stop-color="#C9C6BF" />

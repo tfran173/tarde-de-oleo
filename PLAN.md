@@ -39,7 +39,8 @@ Una etapa por conversación.
 | 4 | Paleta de madera | ✅ Hecha |
 | 5 | Sonidos | ✅ Hecha |
 | 6 | Interfaz calmada | ✅ Hecha |
-| 6b | Rediseño: la mesa de trabajo sube desde abajo | ✅ Hecha (en revisión, pull request abierto) |
+| 6b | Rediseño: la mesa de trabajo sube desde abajo | ✅ Hecha |
+| 6c | Herramientas nuevas: pincel fino, pincel grande, borrador y secador | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -78,6 +79,11 @@ guardado automático en el navegador.
 **Idea de Tomas:** "que en vez de interfaces para los ajustes, exportacion dentro del lienzo, al scrolear con la ruedita o bajar con una pequeña interfaz en celular, bajemos a bajo y esten las cosas (exportacion, paleta de colores, los pinceles, el estabilizador ect)".
 Arriba solo el lienzo, sin botones encima. Al bajar aparece la **mesa de trabajo** con todo lo demás.
 **Prueba:** en PC, bajar y subir con la rueda; en el celular, tocar y arrastrar la pestaña; pintar en la franja de lienzo con la mesa abierta.
+
+### 6c. Herramientas nuevas ✅
+**Pedido de Tomas:** "un pincel mas fino, un gran pincel circular para rellenar un fondo, ect, y un difuminador avanzado (no se si se pueda hacer como quiero, ya que muchas veces los difuminadores hacen que un color termine llenando el lugar en vez de crear la transicion y degradado de los colores) y tal vez un borrador, tal vez una idea divertida sea que el difuminador sea un secador, y tenga un sonido relajante de secador".
+Pincel fino, pincel grande redondo, borrador y un difuminador con forma de secador de pelo, todos en la bandeja de la mesa con dibujo propio.
+**Prueba:** en PC y en celular, pintar con el fino y con el grande; pintar azul junto a amarillo, pasar el secador por el límite y ver el degradado verde; borrar con el borrador y comprobar que se ve la tela; oír el secador (sube al mover, calla al soltar).
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -236,3 +242,30 @@ Prueba en Android y publicación en GitHub Pages.
 - En el celular, deshacer ya no está a un toque: hay que abrir la mesa. En PC siguen Ctrl+Z, Ctrl+Mayús+Z y Ctrl+S con la mesa cerrada.
 - En PC con rueda de mouse "libre" o panel táctil muy sensible, un roce suelto puede abrir la mesa; se vuelve a cerrar con otra vuelta hacia arriba o con Escape. Los números para ajustar están al principio de `src/mesa.js` (`DISTANCIA_RUEDA`, `PAUSA_RUEDA`).
 - Con la mesa a medio camino (mientras se arrastra) se ve un poco del lienzo recortado por la mesa: es normal, no se pierde nada.
+
+## Registro de las herramientas nuevas (6c)
+
+**Hecho**
+- La bandeja de la mesa pasa de 3 a 7 herramientas, con dibujo propio cada una (mismo estilo de madera, metal y cerdas): **Fino, Redondo, Plano, Grande, Espátula, Borrador, Secador**. Las nuevas se agregaron sin quitar nada. La última elegida se recuerda (`pincel` en el navegador, ahora acepta los siete nombres).
+- **Pincel fino** (`fino` en `PINCELES`, `src/pintura.js`): 9 px, cerdas finas, la carga dura mucho. Con lápiz el trazo va de ~3 a 9 px según la presión.
+- **Pincel grande** (`grande`): 130 px, 24 cerdas, relieve más suave (`surco` 0,55: las cerdas dejan surcos menos marcados que en el redondo) y una estampa cada 8 % del tamaño. Para rellenar un fondo en pocas pasadas. Un atributo nuevo por estampa (`aSurco`) lleva ese valor al shader.
+- **Borrador** (`borrador`): 46 px, borde suave. En la GPU no pone nada: deja pasar solo `1 - alfa` de lo que había, así que el **color y la altura bajan juntos**. Donde borra del todo queda la tela a la vista; en el borde la pintura se adelgaza de a poco y el relieve adelgaza igual (se ve un reborde fino, sin cortes bruscos). Un toque suelto también borra. Es un pase distinto del pincel (otra mezcla de la GPU), y las estampas pendientes se envían antes de cambiar de uno al otro.
+- **Secador** (`secador`, `src/secador.js` y `src/espectro.js`): 100 px. En cada pasada, cada píxel mira 12 puntos alrededor (a ~18 px), **promedia sus colores con la mezcla de spectral.js** y se acerca a ese promedio; la altura se promedia igual, un poco más fuerte (por eso el empaste se alisa). Como es un promedio y no un arrastre, **ningún color llena el lugar del otro**: azul junto a amarillo termina en una franja que pasa por verde y los dos siguen en sus lados; una zona de un solo color no cambia por muchas pasadas que reciba.
+  - La mezcla corre en la GPU con el mismo método de spectral.js 3.0 (7 curvas base, Kubelka-Munk, tabla de color), pero con **13 bandas en vez de 38** (spectral.js corre en el procesador y aquí hay que mezclar miles de píxeles por trazo). Verificado contra la librería: azul ultramar + amarillo cadmio da `114,143,64` (spectral.js: `113,143,56`); un amarillo puro se aclara un poco al ir y volver por el espectro y el shader lo descuenta, para que no se acumule.
+  - **Diferencia con spectral.js a propósito:** los puntos pesan por cercanía y cantidad de pintura, no por luminosidad. spectral.js, por defecto, hace que un color claro pese mucho más que uno oscuro; en un degradado eso deja que el amarillo se coma al azul, justo lo que pidió Tomas evitar.
+  - Si lo dejas apoyado sin mover, sigue soplando (más suave, cada ~90 ms).
+  - Sobre la paleta de madera: el borrador limpia la mezcla y el secador suaviza los límites entre colores de la zona de mezcla (celdas con pintura, sin llevarla a celdas vacías). Ninguno carga color de las bolitas.
+- **Sonido** (`src/sonido.js`):
+  - Roce propio para fino (más agudo y fino), grande (más grave y ancho) y borrador (goma suave). El borrador y la espátula no dependen de la carga.
+  - **Secador:** dos partes generadas con Web Audio: un zumbido de motor (tres tonos senoidales graves de 92, 184 y 276 Hz con una variación lenta mínima) y un soplo de aire (ruido en banda baja, ~520 Hz). Apoyado suena bajito; con el movimiento sube de nivel y se aclara un poco; al soltar baja de tono y se apaga en menos de medio segundo. Medido en Chrome (antes del volumen maestro): quieto -35 dB, lento -32 dB, rápido -21 dB (el roce de los pinceles va de -39 a -23 dB); 0,15 s después de soltar baja a -27 dB y a 1,15 s ya es silencio. Centro del sonido: ~225 Hz quieto, ~630 Hz rápido; la nota más fuerte es el zumbido de 86-97 Hz.
+- Deshacer y rehacer funcionan con las cuatro herramientas (probado: el cuadro vuelve idéntico byte a byte tras deshacer fino, borrador y secador).
+- Probado en Chrome (headless): PC 1280 x 800 (mouse real) y 1024 x 700; celular emulado Pixel 7 (dedo con eventos táctiles) en 412 x 915, 390 x 844, 360 x 640, y acostado 844 x 390 y 640 x 360. La bandeja no tiene scroll horizontal en ninguno y los botones miden al menos 40 px de ancho; consola sin errores.
+
+**Pendiente / a tener en cuenta**
+- **El sonido del secador no lo he oído con oídos** (no hay salida de audio en esta sesión): medí nivel y color con un analizador. Si suena demasiado grave, fuerte o "de máquina", los números para ajustar están en `SONIDO_SECADOR` al principio de `src/sonido.js`.
+- **No probado en un Android real.** El secador hace por estampa una copia chica de la zona y una pasada con 12 lecturas por píxel; en esta sesión solo corrió con la GPU por software (lenta). En un celular de gama media puede ir más pesado que la espátula: si se nota, se baja `TOMAS` en `src/secador.js` o se sube `paso` del secador en `PINCELES`.
+- Los números del secador (`soplo`, `fuerza`, `relieve`, `paso`) están en `PINCELES` y se ajustan a gusto: más `soplo` = degradado más ancho por pasada; más `fuerza` = mezcla más rápido.
+- Una sola pasada del secador da un degradado de unos 40 a 60 px; para uno más ancho se repite. El efecto se concentra en el centro de la huella (se apaga hacia el borde).
+- El secador también suaviza un poco el borde de la pintura sobre la tela (la pintura se corre unos píxeles), pero no se come el cuadro.
+- Con 7 herramientas, en celular acostado y vertical los botones quedan algo más angostos (40 a 50 px): se tocan bien, pero con dedos grandes conviene probarlo.
+- El dibujo del secador (y del borrador) es propio, sin copiar ninguno existente.

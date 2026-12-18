@@ -213,7 +213,7 @@ html, body {
   isolation: isolate;
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: 1px;
   height: var(--alto-pinceles, var(--ph));
   padding: 0 4px;
 }
@@ -237,7 +237,7 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  width: 54px;
+  width: 48px;
   height: 100%;
   padding: 0;
   border-radius: 12px;
@@ -280,6 +280,14 @@ html, body {
 #pinceles .cuello { fill: none; stroke: #b9b5ad; stroke-width: 2.4; stroke-linecap: round; }
 #pinceles .nervio { fill: none; stroke: rgba(90, 88, 82, 0.35); stroke-width: 1; }
 #pinceles .hoja { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.8; }
+/* Borrador: goma rosada con unas manchas de uso */
+#pinceles .goma { stroke: rgba(120, 70, 60, 0.35); stroke-width: 0.8; }
+#pinceles .roce-goma { fill: none; stroke: rgba(110, 100, 96, 0.3); stroke-width: 1.2; stroke-linecap: round; }
+/* Secador: cuerpo y mango terracota, boca de metal, botoncito y juntura */
+#pinceles .cuerpo-sec, #pinceles .mango-sec { stroke: rgba(70, 36, 24, 0.45); stroke-width: 0.8; }
+#pinceles .boca-sec { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.7; }
+#pinceles .boton-sec { fill: var(--crema); stroke: rgba(70, 36, 24, 0.5); stroke-width: 0.7; }
+#pinceles .juntura-sec { fill: none; stroke: rgba(70, 36, 24, 0.35); stroke-width: 0.8; }
 
 /* Ayuda de trazo */
 #ayuda { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -424,7 +432,9 @@ html, body {
   .zona-paleta { flex-direction: row; align-items: flex-end; justify-content: center; gap: 8px; }
   .zona-pinceles { align-self: auto; width: 100%; }
   #pinceles { width: 100%; justify-content: space-around; padding: 0 12px; }
-  #pinceles .pincel { width: 56px; }
+  #pinceles { gap: 0; padding: 0 2px; }
+  #pinceles .pincel { width: 50px; }
+  #pinceles .rotulo { font-size: 0.64rem; }
   .zona-ajustes { width: 100%; max-width: 420px; gap: 10px; }
   #ayuda { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
   #ayuda .etiqueta { max-width: 4.5em; line-height: 1.2; }
@@ -441,7 +451,8 @@ html, body {
     gap: 8px 16px;
     padding: 12px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
-  #pinceles .pincel { width: 48px; }
+  #pinceles .pincel { width: 40px; }
+  #pinceles .rotulo { font-size: 0.6rem; }
   .zona-ajustes { gap: 8px; }
   #barra button { min-height: 48px; }
   #mesa .ayuda { padding: 0 10px; }
