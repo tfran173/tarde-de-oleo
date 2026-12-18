@@ -572,6 +572,13 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   function marcarZona(x, y, radio) {
     const r = radio + MARGEN_LUZ * dpr();
+    const q = pasoActual?.rect;
+    if (q) { // lo mismo que la luz, pero para el historial: todo lo que este trazo tocó
+      q.x0 = Math.min(q.x0, x - r);
+      q.y0 = Math.min(q.y0, y - r);
+      q.x1 = Math.max(q.x1, x + r);
+      q.y1 = Math.max(q.y1, y + r);
+    }
     if (!zona) zona = { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
     else {
       zona.x0 = Math.min(zona.x0, x - r);
@@ -834,6 +841,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   const MEMORIA_HISTORIAL = 120e6; // bytes de GPU para el historial (color 4 B + altura 2 B por píxel)
   const pilaDeshacer = [];
   const pilaRehacer = [];
+  // Cada paso sabe qué rectángulo (en píxeles, y hacia abajo) cambió su trazo: con eso el historial se puede guardar en el
+  // navegador sin copiar el cuadro entero por cada paso. rect = null significa "no se sabe" (p. ej. cambió el tamaño de la ventana).
+  let idPaso = 0;
+  let pasoActual = null; // el paso del trazo en marcha: aquí se va sumando lo que se pinta
 
   function pasosMaximos() {
     return Math.max(6, Math.min(30, Math.floor(MEMORIA_HISTORIAL / (ancho * alto * 6))));
@@ -844,7 +855,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   }
 
   function nuevoPaso() {
-    return { color: crearTextura(fmtColor, ancho, alto), altura: crearTextura(fmtAltura, ancho, alto), w: ancho, h: alto };
+    return { id: ++idPaso, rect: null, color: crearTextura(fmtColor, ancho, alto), altura: crearTextura(fmtAltura, ancho, alto), w: ancho, h: alto };
   }
 
   function borrarPaso(paso) {
@@ -878,9 +889,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, paso.altura, 0);
   }
 
-  function copiaDelCuadro() {
+  function copiaDelCuadro(rect = null) {
     volcarEstampas(); // lo que el pincel aún no escribió entra en la copia
     const paso = nuevoPaso();
+    paso.rect = rect ? { ...rect } : null;
     conectarPaso(paso);
     copiarEntre(fbo, fboPaso, ancho, alto);
     return paso;
@@ -922,11 +934,14 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     paso.altura = altura;
     paso.w = w;
     paso.h = h;
+    paso.rect = null; // las coordenadas cambiaron: este paso ya no se puede guardar en el navegador
   }
 
   // Se llama justo antes de cambiar el cuadro (un trazo nuevo, lienzo nuevo).
   function guardarPaso() {
-    pilaDeshacer.push(copiaDelCuadro());
+    const paso = copiaDelCuadro({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }); // aún no cambió nada
+    pasoActual = paso;
+    pilaDeshacer.push(paso);
     while (pilaDeshacer.length > pasosMaximos()) borrarPaso(pilaDeshacer.shift());
     for (const p of pilaRehacer.splice(0)) borrarPaso(p);
     avisarHistorial();
@@ -934,8 +949,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   function deshacer() {
     if (!pilaDeshacer.length) return false;
-    pilaRehacer.push(copiaDelCuadro());
     const paso = pilaDeshacer.pop();
+    pilaRehacer.push(copiaDelCuadro(paso.rect)); // lo que cambia entre antes y después cae en el mismo rectángulo
     poner(paso);
     borrarPaso(paso);
     avisarHistorial();
@@ -945,8 +960,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   function rehacer() {
     if (!pilaRehacer.length) return false;
-    pilaDeshacer.push(copiaDelCuadro());
     const paso = pilaRehacer.pop();
+    pilaDeshacer.push(copiaDelCuadro(paso.rect));
     poner(paso);
     borrarPaso(paso);
     avisarHistorial();
@@ -957,6 +972,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   // Lienzo en blanco. Se puede deshacer.
   function lienzoNuevo() {
     guardarPaso();
+    pasoActual.rect = { x0: 0, y0: 0, x1: ancho, y1: alto }; // cambia todo
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, ancho, alto);
     gl.disable(gl.SCISSOR_TEST);
@@ -1097,11 +1113,118 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.deleteTexture(tColor);
     gl.deleteTexture(tAltura);
     for (const p of [...pilaDeshacer.splice(0), ...pilaRehacer.splice(0)]) borrarPaso(p);
+    pasoActual = null;
     avisarHistorial();
     zona = null;
     luz(0, 0, ancho, alto);
     pedirDibujo();
     return true;
+  }
+
+  // ---- Historial en el navegador ----
+  // Para que deshacer siga funcionando después de recargar se guardan los últimos pasos, pero solo el rectángulo que
+  // cambió cada uno (un trazo toca poco). Al recuperarlos, se parte del cuadro guardado y se va "pegando" cada rectángulo
+  // hacia atrás: el paso más reciente es el cuadro con su rectángulo viejo puesto, y así uno tras otro.
+
+  // Lee un rectángulo (píxeles, y hacia abajo) del framebuffer que esté conectado para leer. Devuelve color y altura.
+  function leerRegion(x, y, w, h) {
+    const gy = alto - (y + h); // en WebGL la y cuenta desde abajo
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    const color = new Uint8Array(w * h * 4);
+    gl.readPixels(x, gy, w, h, gl.RGBA, gl.UNSIGNED_BYTE, color);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    let altura;
+    if (flotante) {
+      const fmt = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT);
+      const tipo = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE);
+      if (fmt === gl.RED && tipo === gl.HALF_FLOAT) {
+        altura = new Uint16Array(w * h);
+        gl.readPixels(x, gy, w, h, gl.RED, gl.HALF_FLOAT, altura);
+      } else if (fmt === gl.RED && tipo === gl.FLOAT) {
+        const f = new Float32Array(w * h);
+        gl.readPixels(x, gy, w, h, gl.RED, gl.FLOAT, f);
+        altura = aMedio(f);
+      } else {
+        const f4 = new Float32Array(w * h * 4);
+        gl.readPixels(x, gy, w, h, gl.RGBA, gl.FLOAT, f4);
+        const f = new Float32Array(w * h);
+        for (let i = 0; i < f.length; i++) f[i] = f4[i * 4];
+        altura = aMedio(f);
+      }
+    } else {
+      altura = new Uint8Array(w * h);
+      gl.readPixels(x, gy, w, h, gl.RED, gl.UNSIGNED_BYTE, altura);
+    }
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    return { color, altura };
+  }
+
+  // El rectángulo de un paso, entero, dentro del cuadro y con un margen de seguridad. null si no vale la pena guardarlo.
+  function rectEntero(paso) {
+    const q = paso.rect;
+    if (!q || paso.w !== ancho || paso.h !== alto) return null;
+    const x0 = Math.max(0, Math.floor(q.x0) - 2);
+    const y0 = Math.max(0, Math.floor(q.y0) - 2);
+    const x1 = Math.min(ancho, Math.ceil(q.x1) + 2);
+    const y1 = Math.min(alto, Math.ceil(q.y1) + 2);
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 1, h: 1 }; // un paso sin cambios
+  }
+
+  // Los últimos pasos de deshacer (del más reciente al más viejo), cada uno con su rectángulo.
+  // Se corta en el primer paso que no se puede guardar, para que la cadena no tenga huecos.
+  // `yaTengo(id)` dice si ese paso ya se guardó antes: entonces solo se manda su id (se evita leerlo y comprimirlo otra vez).
+  function leerPasos(maximo, yaTengo = () => false) {
+    volcarEstampas();
+    const salida = [];
+    for (let i = pilaDeshacer.length - 1; i >= 0 && salida.length < maximo; i--) {
+      const paso = pilaDeshacer[i];
+      const r = rectEntero(paso);
+      if (!r) break;
+      if (yaTengo(paso.id)) { salida.push({ id: paso.id, ...r }); continue; }
+      conectarPaso(paso);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboPaso);
+      salida.push({ id: paso.id, ...r, ...leerRegion(r.x, r.y, r.w, r.h) });
+    }
+    return salida;
+  }
+
+  // Reconstruye el historial de deshacer a partir del cuadro que ya está en pantalla y los pasos guardados
+  // (del más reciente al más viejo). Si algo no cuadra (otro tamaño, otro formato de altura), no se usa nada.
+  function cargarPasos(est, lista) {
+    if (!lista?.length || est?.ancho !== ancho || est?.alto !== alto || est?.flotante !== flotante) return 0;
+    for (const r of lista) {
+      if (!(r.w > 0 && r.h > 0) || r.x < 0 || r.y < 0 || r.x + r.w > ancho || r.y + r.h > alto) return 0;
+      if (r.color?.length !== r.w * r.h * 4 || r.altura?.length !== r.w * r.h) return 0;
+    }
+    for (const p of [...pilaDeshacer.splice(0), ...pilaRehacer.splice(0)]) borrarPaso(p);
+    let base = copiaDelCuadro(); // el estado de "después" del paso más reciente (solo sirve de punto de partida)
+    let baseEsTemporal = true;
+    const nuevos = [];
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    for (const r of lista) {
+      const paso = nuevoPaso();
+      conectarPaso(base);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboAux);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, paso.color, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, paso.altura, 0);
+      copiarEntre(fboPaso, fboAux, ancho, alto);
+      // Encima de esa copia se pega lo que había antes en el rectángulo de este paso.
+      const gy = alto - (r.y + r.h);
+      gl.bindTexture(gl.TEXTURE_2D, paso.color);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, gy, r.w, r.h, fmtColor.formato, fmtColor.tipo, r.color);
+      gl.bindTexture(gl.TEXTURE_2D, paso.altura);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, r.x, gy, r.w, r.h, fmtAltura.formato, fmtAltura.tipo, r.altura);
+      paso.rect = { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h };
+      nuevos.push(paso);
+      if (baseEsTemporal) borrarPaso(base);
+      base = paso;
+      baseEsTemporal = false;
+    }
+    pilaDeshacer.push(...nuevos.reverse()); // el más viejo primero
+    pasoActual = null;
+    avisarHistorial();
+    return nuevos.length;
   }
 
   // ---- Dibujo en pantalla (solo cuando hay cambios) ----
@@ -1131,7 +1254,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   return {
     empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel, cargarPincel,
-    guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, leerEstado, cargarEstado,
+    guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, leerEstado, cargarEstado, leerPasos, cargarPasos,
     reserva: () => reserva,
     pincel: () => pincelActual.forma,
     herramienta: () => herramientaActual,

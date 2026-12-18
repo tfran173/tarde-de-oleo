@@ -20,7 +20,7 @@ import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
 import { crearMesa } from './mesa.js';
 import { crearGata } from './gata.js';
-import { borrarCuadro, guardarCuadro, leerCuadro } from './guardado.js';
+import { borrarCuadro, guardarCuadro, leerCuadro, tienePaso } from './guardado.js';
 
 const lienzo = document.getElementById('lienzo');
 const pista = document.getElementById('pista');
@@ -47,7 +47,10 @@ const mesaTrabajo = crearMesa({
   pestana: document.getElementById('pestana'),
   interior: document.getElementById('mesa-interior'),
   ocupado: () => activos.size > 0 || !bienvenida.classList.contains('cerrada'),
-  alCambiar: (abierta) => { if (abierta) pista.classList.add('oculta'); },
+  alCambiar: (abierta) => {
+    if (abierta) pista.classList.add('oculta');
+    document.body.classList.toggle('mesa-abierta', abierta); // los botoncitos de deshacer se apartan (ya están en la mesa)
+  },
 });
 if (import.meta.env.DEV) window.__mesa = mesaTrabajo;
 
@@ -57,6 +60,9 @@ if (window.matchMedia('(pointer: coarse)').matches) {
 }
 const botonDeshacer = document.getElementById('deshacer');
 const botonRehacer = document.getElementById('rehacer');
+// Los mismos pasos, a un toque, arriba a la izquierda (solo en pantallas táctiles; ver "atajos" en style.css).
+const atajoDeshacer = document.getElementById('deshacer-rapido');
+const atajoRehacer = document.getElementById('rehacer-rapido');
 
 let pintura;
 try {
@@ -70,6 +76,8 @@ try {
     alCambiarHistorial: ({ puedeDeshacer, puedeRehacer }) => {
       botonDeshacer.disabled = !puedeDeshacer;
       botonRehacer.disabled = !puedeRehacer;
+      atajoDeshacer.hidden = !puedeDeshacer;
+      atajoRehacer.hidden = !puedeRehacer;
     },
     alModificar: () => marcarCambio(),
   });
@@ -124,7 +132,13 @@ const NOMBRES_PELAJE = { calico: 'calicó', tuxedo: 'esmoquin', naranja: 'naranj
 
 // ---- La gata: pelaje y ronroneo (se recuerdan en este navegador) ----
 let iniciado = false; // los avisos solo salen con un toque tuyo, no al abrir la página
-const gata = crearGata(document.getElementById('gata'));
+const gata = crearGata(document.getElementById('gata'), {
+  paseo: document.getElementById('paseo'),
+  // Pasea solo con la bienvenida cerrada y la mesa cerrada del todo (ni a medio camino).
+  puedePasear: () => bienvenida.classList.contains('cerrada'),
+  mesaViva: () => mesaTrabajo.estaAbierta() || mesaTrabajo.progreso() > 0.02,
+});
+if (import.meta.env.DEV) window.__gata = gata;
 conectarGrupo('.pelaje[data-pelaje]', 'pelaje', leer('pelaje', PELAJES, 'calico'), (v) => {
   gata.fijarPelaje(v);
   guardar('pelaje', v);
@@ -170,7 +184,7 @@ lienzo.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado: se sigue sin captura */ }
   // El primer dedo de cada trazo guarda una copia del cuadro para poder deshacer (varios dedos juntos son un solo paso).
-  if (activos.size === 0) { pintura.guardarPaso(); gata.pintando(true); }
+  if (activos.size === 0) { pintura.guardarPaso(); gata.pintando(true); document.body.classList.add('pintando'); }
   const pt = estabilizador.empezar(e.pointerId, punto(e), e.timeStamp);
   activos.add(e.pointerId);
   pintura.empezarTrazo(e.pointerId, pt);
@@ -201,7 +215,7 @@ function terminar(e) {
   }
   pintura.terminarTrazo(e.pointerId);
   sonido.terminarRoce(e.pointerId);
-  if (activos.size === 0) gata.pintando(false);
+  if (activos.size === 0) { gata.pintando(false); document.body.classList.remove('pintando'); }
 }
 lienzo.addEventListener('pointerup', terminar);
 lienzo.addEventListener('pointercancel', terminar);
@@ -325,6 +339,8 @@ function rehacer() {
 }
 botonDeshacer.addEventListener('click', deshacer);
 botonRehacer.addEventListener('click', rehacer);
+atajoDeshacer.addEventListener('click', deshacer);
+atajoRehacer.addEventListener('click', rehacer);
 
 async function guardarImagen() {
   try {
@@ -380,6 +396,7 @@ let hayCambios = false;
 let guardando = false;
 let temporizadorGuardado = 0;
 let ultimoAvisoGuardado = 0;
+const PASOS_GUARDADOS = 10; // cuántos pasos de deshacer sobreviven a recargar la página
 let guardadoActivo = false; // se enciende cuando el cuadro anterior ya se recuperó (para no pisarlo)
 
 function marcarCambio() {
@@ -399,7 +416,10 @@ async function guardarAhora() {
   hayCambios = false;
   guardando = true;
   try {
-    await guardarCuadro(pintura.leerEstado(), paleta.estado());
+    // El cuadro y su historial se leen juntos (sin esperar entre uno y otro), para que cuadren al recuperarlos.
+    const cuadro = pintura.leerEstado();
+    const pasos = pintura.leerPasos(PASOS_GUARDADOS, tienePaso);
+    await guardarCuadro(cuadro, paleta.estado(), pasos);
     if (Date.now() - ultimoAvisoGuardado > 30000) {
       ultimoAvisoGuardado = Date.now();
       avisarSuave('Cuadro guardado en este navegador', 1400);
@@ -429,6 +449,7 @@ async function recuperar() {
     const previo = await leerCuadro();
     if (previo) {
       pintura.cargarEstado(previo.cuadro);
+      pintura.cargarPasos(previo.cuadro, previo.pasos); // el historial de deshacer vuelve con el cuadro
       paleta.cargarEstado(previo.mezcla);
       document.getElementById('bienvenida-guardado').hidden = false;
       pista.classList.add('oculta');
@@ -457,4 +478,4 @@ const detras = ['mesa'].map((id) => document.getElementById(id));
 for (const el of detras) el.inert = true;
 
 iniciado = true;
-if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora };
+if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora, tienePaso };

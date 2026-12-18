@@ -9,8 +9,12 @@
 // El lienzo no se mueve ni cambia de tamaño (si no, se recortaría lo pintado): la mesa lo tapa desde abajo y
 // deja una franja de lienzo arriba para comparar colores.
 
-const DISTANCIA_RUEDA = 240; // píxeles de rueda para recorrer la mesa entera
-const PAUSA_RUEDA = 130; // ms sin ruedita para dar por terminado el gesto
+// Rueda: un roce suelto no debe abrir la mesa, pero una vuelta de verdad (un "clic" de rueda son ~100 px) sí.
+const DISTANCIA_RUEDA = 360; // píxeles de rueda para recorrer la mesa entera
+const UMBRAL_RUEDA = 0.25; // cuánto hay que recorrer (de 0 a 1) para que se abra o se cierre; menos que eso, vuelve
+const RUIDO_RUEDA = 4; // px: un hormigueo más chico que esto no empieza un gesto
+const PAUSA_RUEDA = 150; // ms sin ruedita para dar por terminado el gesto
+const ENFRIAR_RUEDA = 350; // ms después de acomodarse en que se ignora lo que sigue girando en el mismo sentido (inercia)
 const VELOCIDAD_SOLTAR = 0.0012; // fracción de mesa por ms: más rápido que esto decide el sentido al soltar
 
 export function crearMesa({ mesa, pestana, interior, ocupado = () => false, alCambiar = () => {} }) {
@@ -46,6 +50,8 @@ export function crearMesa({ mesa, pestana, interior, ocupado = () => false, alCa
   let enRueda = false;
   let sentido = 0;
   let temporizador = 0;
+  let enfriarHasta = 0; // la rueda o el panel táctil siguen girando un rato solos: no cuenta como un gesto nuevo
+  let sentidoAnterior = 0;
 
   window.addEventListener(
     'wheel',
@@ -63,14 +69,20 @@ export function crearMesa({ mesa, pestana, interior, ocupado = () => false, alCa
         if ((dy < 0 && !alInicio) || (dy > 0 && !alFinal)) return;
       }
       e.preventDefault();
+      // La inercia del panel táctil (o una rueda libre) sigue girando después del gesto: se ignora, salvo que
+      // vaya al revés (quien gira al revés quiere cerrar lo que acaba de abrir).
+      if (!enRueda && performance.now() < enfriarHasta && Math.sign(dy) === sentidoAnterior) return;
+      if (!enRueda && Math.abs(dy) < RUIDO_RUEDA) return;
       enRueda = true;
       sentido = Math.sign(dy);
-      pintar(t + dy / Math.min(DISTANCIA_RUEDA, Math.max(80, mesa.offsetHeight)), false);
+      pintar(t + dy / DISTANCIA_RUEDA, false);
       clearTimeout(temporizador);
       temporizador = setTimeout(() => {
         enRueda = false;
-        // Hacia abajo se abre con poco recorrido; hacia arriba se cierra con poco recorrido.
-        fijar(sentido > 0 ? (t > 0.12 ? 1 : 0) : t < 0.88 ? 0 : 1);
+        sentidoAnterior = sentido;
+        enfriarHasta = performance.now() + ENFRIAR_RUEDA;
+        // Hacia abajo se abre si pasó del umbral; hacia arriba se cierra si bajó del umbral. Si no, vuelve a donde estaba.
+        fijar(sentido > 0 ? (t > UMBRAL_RUEDA ? 1 : 0) : t < 1 - UMBRAL_RUEDA ? 0 : 1);
       }, PAUSA_RUEDA);
     },
     { passive: false },
