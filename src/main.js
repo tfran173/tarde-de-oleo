@@ -8,8 +8,9 @@
 //  4. Entre tu mano y el pincel hay un estabilizador (src/estabilizador.js) que quita el temblor.
 //  5. La paleta (src/paleta.js) mezcla colores como pintura real y le da su color al pincel.
 //  6. El sonido (src/sonido.js) se genera en vivo: roce del pincel según velocidad, carga y pincel, más un ambiente.
-//  7. Deshacer y rehacer, guardar PNG y lienzo nuevo viven en pintura.js; el guardado automático (src/guardado.js)
-//     deja el cuadro y la mezcla de la paleta en este navegador, así que sigue ahí al recargar.
+//  7. Deshacer y rehacer, guardar PNG, lienzo nuevo y las capas (hasta 5, cada una con su color y su altura) viven en
+//     pintura.js; el guardado automático (src/guardado.js) deja las capas y la mezcla de la paleta en este navegador,
+//     así que siguen ahí al recargar.
 //  8. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
 //     Se abre con la rueda del mouse (PC) o con una pestañita abajo (celular).
 
@@ -20,7 +21,7 @@ import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
 import { crearMesa } from './mesa.js';
 import { crearGata } from './gata.js';
-import { borrarCuadro, guardarCuadro, leerCuadro, tienePaso } from './guardado.js';
+import { borrarCuadro, guardarCuadro, leerCuadro, tienePaso, tieneCapa } from './guardado.js';
 
 const lienzo = document.getElementById('lienzo');
 const pista = document.getElementById('pista');
@@ -65,6 +66,7 @@ const atajoDeshacer = document.getElementById('deshacer-rapido');
 const atajoRehacer = document.getElementById('rehacer-rapido');
 
 let pintura;
+let capasListas = false; // la lista de capas de la mesa se arma más abajo
 try {
   // Al pintar, el pincel se va secando: se lo contamos a la paleta y se ve en la punta de los pinceles.
   pintura = crearPintura(lienzo, {
@@ -79,6 +81,7 @@ try {
       atajoDeshacer.hidden = !puedeDeshacer;
       atajoRehacer.hidden = !puedeRehacer;
     },
+    alCambiarCapas: (lista, maximo) => { if (capasListas) dibujarCapas(lista, maximo); }, // la primera vez llega antes de armar la lista
     alModificar: () => marcarCambio(),
   });
 } catch (err) {
@@ -123,9 +126,10 @@ function conectarGrupo(selector, atributo, inicial, alElegir) {
   }
   for (const b of botones) b.addEventListener('click', () => elegir(b.dataset[atributo]));
   elegir(inicial);
+  return elegir;
 }
 
-const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'borrador', 'secador'];
+const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'borrador', 'secador', 'cuentagotas'];
 const AYUDAS = ['apagado', 'suave', 'fuerte'];
 const PELAJES = ['calico', 'tuxedo', 'naranja', 'gris', 'negra'];
 const NOMBRES_PELAJE = { calico: 'calicó', tuxedo: 'esmoquin', naranja: 'naranja', gris: 'gris', negra: 'negra' };
@@ -160,9 +164,16 @@ botonRonroneo.addEventListener('click', () => {
   avisarSuave(ronroneando ? (sinSonido ? 'Ronroneo activado (el sonido está silenciado)' : 'Ronroneo activado') : 'Ronroneo apagado', 1800);
 });
 
-conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES, 'redondo'), (v) => {
+// El cuentagotas no pinta: toma un color del lienzo y, al soltar, se vuelve a la herramienta de antes. No se recuerda
+// al recargar (se abriría con una herramienta que no pinta).
+let herramientaAnterior = 'redondo';
+const elegirHerramienta = conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES.slice(0, -1), 'redondo'), (v) => {
   pintura.fijarPincel(v);
-  guardar('pincel', v);
+  lienzo.dataset.herramienta = v;
+  if (v !== 'cuentagotas') {
+    herramientaAnterior = v;
+    guardar('pincel', v);
+  }
 });
 conectarGrupo('[data-ayuda]', 'ayuda', leer('ayuda', AYUDAS, 'suave'), (v) => {
   estabilizador.fijarNivel(v);
@@ -180,8 +191,45 @@ function punto(e) {
   return { x: e.clientX - r.left, y: e.clientY - r.top, p };
 }
 
+// ---- Cuentagotas: un toque (o arrastrar) sobre el lienzo carga el pincel con el color que se ve ahí ----
+let goteo = null; // { id, hex } mientras hay un dedo tomando color
+
+function tomarGota(e) {
+  const pt = punto(e);
+  const hex = pintura.tomarColor(pt.x, pt.y);
+  if (hex) {
+    goteo.hex = hex;
+    paleta.fijarColor(hex); // la paleta avisa al pincel, a la gota de la pestaña y al guardado
+  }
+}
+
+function terminarGota() {
+  const hex = goteo.hex;
+  goteo = null;
+  if (hex) {
+    avisarSuave(`Color tomado ${hex.toUpperCase()}`, 1400);
+    elegirHerramienta(herramientaAnterior); // vuelve al pincel de antes, listo para pintar con ese color
+  } else {
+    avisarSuave('Ahí no hay pintura: toca un color del cuadro', 1800);
+  }
+}
+
 lienzo.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (pintura.herramienta() === 'cuentagotas') {
+    if (goteo) return;
+    try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
+    goteo = { id: e.pointerId, hex: null };
+    tomarGota(e);
+    pista.classList.add('oculta');
+    e.preventDefault();
+    return;
+  }
+  if (!pintura.capaActivaVisible()) { // pintar en una capa oculta no se vería: se avisa en vez de pintar a ciegas
+    avisarSuave('Esta capa está oculta. Toca su ojito para verla', 2400);
+    e.preventDefault();
+    return;
+  }
   try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado: se sigue sin captura */ }
   // El primer dedo de cada trazo guarda una copia del cuadro para poder deshacer (varios dedos juntos son un solo paso).
   if (activos.size === 0) { pintura.guardarPaso(); gata.pintando(true); document.body.classList.add('pintando'); }
@@ -195,6 +243,11 @@ lienzo.addEventListener('pointerdown', (e) => {
 });
 
 lienzo.addEventListener('pointermove', (e) => {
+  if (goteo && e.pointerId === goteo.id) {
+    tomarGota(e);
+    e.preventDefault();
+    return;
+  }
   if (!activos.has(e.pointerId)) return;
   // getCoalescedEvents da todos los puntos intermedios: trazos más suaves.
   const eventos = e.getCoalescedEvents?.() ?? [];
@@ -206,6 +259,10 @@ lienzo.addEventListener('pointermove', (e) => {
 });
 
 function terminar(e) {
+  if (goteo && e.pointerId === goteo.id) {
+    terminarGota();
+    return;
+  }
   if (!activos.has(e.pointerId)) return;
   activos.delete(e.pointerId);
   if (e.type === 'pointerup') estabilizador.mover(e.pointerId, punto(e), e.timeStamp);
@@ -370,6 +427,86 @@ document.getElementById('lienzo-nuevo').addEventListener('click', () => {
   avisarSuave('Lienzo nuevo. Puedes deshacerlo');
 });
 
+// ---- Capas ----
+// La lista va de arriba hacia abajo (la de arriba es la que tapa a las demás). Cada fila: ojito, nombre (se toca para
+// pintar en ella), subir y bajar. Abajo: capa nueva y borrar capa.
+
+const listaCapas = document.getElementById('capas-lista');
+const botonCapaNueva = document.getElementById('capa-agregar');
+const botonCapaBorrar = document.getElementById('capa-borrar');
+const cuentaCapas = document.getElementById('capas-cuenta');
+
+const SVG_OJO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ojo-abierto" d="M2.5 12 C5 7.5 8.5 5.5 12 5.5 C15.5 5.5 19 7.5 21.5 12 C19 16.5 15.5 18.5 12 18.5 C8.5 18.5 5 16.5 2.5 12 Z" /><circle class="ojo-abierto" cx="12" cy="12" r="3" /><path class="ojo-cerrado" d="M3 9.5 C5.5 13.5 8.5 15 12 15 C15.5 15 18.5 13.5 21 9.5 M7.5 14.4 L6 17 M12 15.4 V18.2 M16.5 14.4 L18 17" /></svg>';
+const SVG_SUBIR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 L12 8.5 L18 14.5" /></svg>';
+const SVG_BAJAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 L12 15.5 L18 9.5" /></svg>';
+
+function botonCapa(clase, accion, capa, html, etiqueta, desactivado = false) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = clase;
+  b.dataset.accion = accion;
+  b.dataset.id = String(capa.id);
+  b.innerHTML = html;
+  b.setAttribute('aria-label', etiqueta);
+  b.title = etiqueta;
+  b.disabled = desactivado;
+  return b;
+}
+
+function dibujarCapas(capas, maximo) {
+  // Se vuelve a dibujar la lista entera (son pocas): el teclado no pierde el foco si se lo devolvemos al mismo botón.
+  const foco = document.activeElement?.closest?.('#capas-lista') ? { accion: document.activeElement.dataset.accion, id: document.activeElement.dataset.id } : null;
+  listaCapas.replaceChildren();
+  const arriba = [...capas].reverse();
+  arriba.forEach((c, i) => {
+    const fila = document.createElement('li');
+    fila.className = 'capa';
+    fila.dataset.activa = String(c.activa);
+    fila.dataset.oculta = String(!c.visible);
+    const ojo = botonCapa('capa-ojo', 'ojo', c, SVG_OJO, c.visible ? `Ocultar ${c.nombre}` : `Mostrar ${c.nombre}`);
+    ojo.setAttribute('aria-pressed', String(c.visible));
+    const nombre = botonCapa('capa-nombre', 'elegir', c, '', `Pintar en ${c.nombre}${c.visible ? '' : ' (oculta)'}`);
+    nombre.append(Object.assign(document.createElement('span'), { textContent: c.nombre }));
+    nombre.setAttribute('aria-pressed', String(c.activa));
+    const sube = botonCapa('capa-mover', 'subir', c, SVG_SUBIR, `Subir ${c.nombre}`, i === 0);
+    const baja = botonCapa('capa-mover', 'bajar', c, SVG_BAJAR, `Bajar ${c.nombre}`, i === arriba.length - 1);
+    fila.append(ojo, nombre, sube, baja);
+    listaCapas.append(fila);
+  });
+  cuentaCapas.textContent = `${capas.length} de ${maximo}`;
+  botonCapaNueva.disabled = capas.length >= maximo;
+  botonCapaNueva.title = capas.length >= maximo ? `Ya hay ${maximo} capas (más haría pesada la app)` : 'Agregar una capa encima de la elegida';
+  botonCapaBorrar.disabled = capas.length <= 1;
+  if (foco) listaCapas.querySelector(`button[data-accion="${foco.accion}"][data-id="${foco.id}"]:not(:disabled)`)?.focus({ preventScroll: true });
+}
+
+listaCapas.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || activos.size) return;
+  const id = Number(b.dataset.id);
+  const capa = pintura.capas().find((c) => c.id === id);
+  if (!capa) return;
+  switch (b.dataset.accion) {
+    case 'ojo': pintura.fijarVisible(id, !capa.visible); break;
+    case 'elegir':
+      pintura.activarCapa(id);
+      if (!capa.visible) avisarSuave('Esta capa está oculta. Toca su ojito para verla', 2400);
+      break;
+    case 'subir': pintura.moverCapa(id, 1); break;
+    case 'bajar': pintura.moverCapa(id, -1); break;
+  }
+});
+botonCapaNueva.addEventListener('click', () => {
+  if (activos.size) return;
+  if (pintura.agregarCapa()) avisarSuave('Capa nueva. Pintas en ella', 1500);
+});
+botonCapaBorrar.addEventListener('click', () => {
+  if (activos.size) return;
+  if (pintura.borrarCapa()) avisarSuave('Capa borrada. Puedes deshacerlo', 2200);
+});
+capasListas = true;
+dibujarCapas(pintura.capas(), pintura.maxCapas);
+
 // Atajos de teclado (PC). Se ignoran mientras está la bienvenida o si se escribe en un campo.
 document.addEventListener('keydown', (e) => {
   if (!bienvenida.classList.contains('cerrada')) return;
@@ -417,7 +554,7 @@ async function guardarAhora() {
   guardando = true;
   try {
     // El cuadro y su historial se leen juntos (sin esperar entre uno y otro), para que cuadren al recuperarlos.
-    const cuadro = pintura.leerEstado();
+    const cuadro = pintura.leerEstado(tieneCapa);
     const pasos = pintura.leerPasos(PASOS_GUARDADOS, tienePaso);
     await guardarCuadro(cuadro, paleta.estado(), pasos);
     if (Date.now() - ultimoAvisoGuardado > 30000) {
@@ -478,4 +615,4 @@ const detras = ['mesa'].map((id) => document.getElementById(id));
 for (const el of detras) el.inert = true;
 
 iniciado = true;
-if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora, tienePaso };
+if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora, tienePaso, tieneCapa };

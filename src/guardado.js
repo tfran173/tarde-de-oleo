@@ -1,11 +1,12 @@
-// Guardado automático: el cuadro (color, altura y la mezcla de la paleta) vive en IndexedDB, en este navegador.
+// Guardado automático: el cuadro (las capas, cada una con su color y su altura, y la mezcla de la paleta) vive en IndexedDB,
+// en este navegador.
 // No sale de tu aparato. IndexedDB aguanta varios megas (localStorage no), y los bytes se comprimen con gzip
 // cuando el navegador puede, porque un lienzo casi vacío se achica muchísimo.
 
 const BD = 'tarde-de-oleo';
 const TIENDA = 'cuadro';
 const CLAVE = 'actual';
-const VERSION = 1;
+const VERSION = 2; // 1 = un solo cuadro sin capas (se sigue pudiendo leer)
 
 function abrir() {
   return new Promise((resolver, rechazar) => {
@@ -65,29 +66,51 @@ async function comprimirPaso(p) {
       altura = bytesDe(p.altura);
     }
   }
-  return { x: p.x, y: p.y, w: p.w, h: p.h, gz, color: color.slice().buffer, altura: altura.slice().buffer };
+  return { capa: p.capa, x: p.x, y: p.y, w: p.w, h: p.h, gz, color: color.slice().buffer, altura: altura.slice().buffer };
 }
 
-// Guarda un cuadro: { ancho, alto, flotante, color, altura } de pintura.leerEstado(), la mezcla de la paleta y, si se
-// quiere, los últimos pasos de deshacer de pintura.leerPasos() (del más reciente al más viejo).
-export async function guardarCuadro(cuadro, mezcla, pasos = []) {
-  let color = bytesDe(cuadro.color);
-  let altura = bytesDe(cuadro.altura);
+// Cada capa ya comprimida, con la versión con la que se guardó: una capa que no cambió no se lee ni se comprime otra vez.
+const cacheCapas = new Map();
+export const tieneCapa = (id, version) => cacheCapas.get(id)?.version === version;
+
+async function comprimirCapa(c) {
+  let color = bytesDe(c.color);
+  let altura = bytesDe(c.altura);
   let gz = false;
   if (hayGzip) {
     try {
       [color, altura] = await Promise.all([pasar(color, new CompressionStream('gzip')), pasar(altura, new CompressionStream('gzip'))]);
       gz = true;
     } catch {
-      color = bytesDe(cuadro.color);
-      altura = bytesDe(cuadro.altura);
+      color = bytesDe(c.color);
+      altura = bytesDe(c.altura);
     }
   }
+  return { version: c.version, gz, color: color.slice().buffer, altura: altura.slice().buffer };
+}
+
+// Guarda un cuadro: { ancho, alto, flotante, activa, capas } de pintura.leerEstado(), la mezcla de la paleta y, si se
+// quiere, los últimos pasos de deshacer de pintura.leerPasos() (del más reciente al más viejo). De una capa que no cambió
+// (sin color) se usa lo que ya se había comprimido antes.
+export async function guardarCuadro(cuadro, mezcla, pasos = []) {
+  const ids = new Set(cuadro.capas.map((c) => c.id));
+  for (const id of cacheCapas.keys()) if (!ids.has(id)) cacheCapas.delete(id);
+  const capas = [];
+  for (const c of cuadro.capas) {
+    if (c.color) cacheCapas.set(c.id, await comprimirCapa(c));
+    const z = cacheCapas.get(c.id);
+    if (!z || z.version !== c.version) throw new Error('Falta una capa para guardar');
+    capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, gz: z.gz, color: z.color, altura: z.altura });
+  }
   // Pasos de deshacer: los nuevos se comprimen; los que ya se guardaron antes salen del caché.
-  const ids = new Set(pasos.map((p) => p.id));
-  for (const id of cachePasos.keys()) if (!ids.has(id)) cachePasos.delete(id);
+  const idsPasos = new Set(pasos.filter((p) => p.tipo !== 'agregar').map((p) => p.id));
+  for (const id of cachePasos.keys()) if (!idsPasos.has(id)) cachePasos.delete(id);
   const guardados = [];
   for (const p of pasos) {
+    if (p.tipo === 'agregar') { // un cambio de capas sin pixeles
+      guardados.push({ tipo: 'agregar', capa: p.capa, indice: p.indice, antes: p.antes });
+      continue;
+    }
     if (!cachePasos.has(p.id) && p.color) cachePasos.set(p.id, await comprimirPaso(p));
     const c = cachePasos.get(p.id);
     if (!c) break; // sin datos no hay cadena: el resto (más viejo) tampoco sirve
@@ -99,47 +122,46 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
     ancho: cuadro.ancho,
     alto: cuadro.alto,
     flotante: cuadro.flotante,
-    gz,
-    color: color.slice().buffer,
-    altura: altura.slice().buffer,
+    activa: cuadro.activa,
+    capas,
     mezcla,
     pasos: guardados,
   };
   await conTienda('readwrite', (t) => t.put(registro, CLAVE));
-  return color.byteLength + altura.byteLength + guardados.reduce((n, c) => n + c.color.byteLength + c.altura.byteLength, 0);
+  const bytes = (c) => (c.color ? c.color.byteLength + c.altura.byteLength : 0);
+  return capas.reduce((n, c) => n + bytes(c), 0) + guardados.reduce((n, c) => n + bytes(c), 0);
 }
 
 // Devuelve { cuadro, mezcla, pasos } o null si no hay nada guardado (o no se puede leer).
-// pasos: los pasos de deshacer guardados, del más reciente al más viejo (puede estar vacío).
+// cuadro.capas: las capas de abajo hacia arriba. pasos: los pasos de deshacer guardados, del más reciente al más viejo
+// (puede estar vacío), cada uno con la `capa` (id) a la que pertenece.
 export async function leerCuadro() {
   const r = await conTienda('readonly', (t) => t.get(CLAVE));
-  if (!r || r.version !== VERSION) return null;
-  let color = new Uint8Array(r.color);
-  let altura = new Uint8Array(r.altura);
-  if (r.gz) {
-    [color, altura] = await Promise.all([pasar(color, new DecompressionStream('gzip')), pasar(altura, new DecompressionStream('gzip'))]);
-  }
+  if (!r || (r.version !== 1 && r.version !== 2)) return null;
+  const abrirBytes = async (gz, c, a) => {
+    let color = new Uint8Array(c);
+    let altura = new Uint8Array(a);
+    if (gz) [color, altura] = await Promise.all([pasar(color, new DecompressionStream('gzip')), pasar(altura, new DecompressionStream('gzip'))]);
+    // La altura de 16 bits son números de 2 bytes: se arma una vista nueva sobre bytes alineados.
+    return { color, altura: r.flotante ? new Uint16Array(altura.slice().buffer) : altura };
+  };
+  // Versión 1: un solo cuadro (sin capas): pasa a ser la capa 1.
+  const origen = r.version === 1 ? [{ id: 1, nombre: 'Capa 1', visible: true, gz: r.gz, color: r.color, altura: r.altura }] : r.capas;
+  const capas = [];
+  for (const c of origen) capas.push({ id: c.id, nombre: c.nombre, visible: c.visible !== false, ...(await abrirBytes(c.gz, c.color, c.altura)) });
   const pasos = [];
   try {
     for (const p of r.pasos ?? []) {
-      let c = new Uint8Array(p.color);
-      let a = new Uint8Array(p.altura);
-      if (p.gz) [c, a] = await Promise.all([pasar(c, new DecompressionStream('gzip')), pasar(a, new DecompressionStream('gzip'))]);
-      pasos.push({ x: p.x, y: p.y, w: p.w, h: p.h, color: c, altura: r.flotante ? new Uint16Array(a.slice().buffer) : a });
+      if (p.tipo === 'agregar') { pasos.push(p); continue; }
+      const { color, altura } = await abrirBytes(p.gz, p.color, p.altura);
+      pasos.push({ capa: p.capa ?? 1, x: p.x, y: p.y, w: p.w, h: p.h, color, altura });
     }
   } catch {
     pasos.length = 0; // el cuadro vale aunque el historial no se pueda leer
   }
   return {
     pasos,
-    cuadro: {
-      ancho: r.ancho,
-      alto: r.alto,
-      flotante: r.flotante,
-      color,
-      // La altura de 16 bits son números de 2 bytes: se arma una vista nueva sobre bytes alineados.
-      altura: r.flotante ? new Uint16Array(altura.slice().buffer) : altura,
-    },
+    cuadro: { ancho: r.ancho, alto: r.alto, flotante: r.flotante, activa: r.activa ?? capas[capas.length - 1].id, capas },
     mezcla: r.mezcla,
     fecha: r.fecha,
   };

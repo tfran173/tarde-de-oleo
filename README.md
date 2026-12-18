@@ -3,7 +3,7 @@
 Una app web para pintar al óleo sin apuro. Funciona en PC y en Android con Chrome, sin instalar nada.
 Hecha para mí y mis amigos. El plan completo está en [PLAN.md](PLAN.md).
 
-> Estado: **Etapa 6 de 7 + rediseño + pulido** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, espátula, borrador y un secador que mezcla colores y suaviza el relieve), sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
+> Estado: **Etapa 6 de 7 + rediseño + pulido + capas** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, capas, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, espátula de pintura gruesa, borrador, un secador que mezcla colores y suaviza el relieve, y un gotero que toma colores del lienzo), hasta 5 capas, sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
 
 ## Cómo abrirla en tu PC
 
@@ -15,6 +15,19 @@ npm run dev     # abre la app
 ```
 
 Abre en Chrome la dirección que aparece en la terminal (normalmente http://localhost:5173/tarde-de-oleo/) y pinta con el mouse.
+
+## Capas
+
+- En la mesa, junto a los pinceles, hay hasta **5 capas**. La de arriba tapa a las de abajo.
+- Se pinta **solo en la capa elegida** (la marcada con el borde terracota). Toca el nombre de otra capa para pintar en ella.
+- El **ojito** la oculta o la muestra; **subir** y **bajar** cambian el orden; **Capa nueva** pone una vacía encima de la elegida y **Borrar capa** quita la elegida (se puede deshacer).
+- Los pinceles, la espátula, el borrador y el secador trabajan en la capa elegida; el relieve, el brillo y la sombra se ven entre capas.
+- Deshacer y rehacer, el guardado automático y Guardar PNG funcionan con las capas (el PNG sale con lo que se ve).
+
+## Espátula y gotero
+
+- **Espátula:** deja una capa gruesa y plana de pintura, con rebordes a los costados, como un cuchillo de pintor. Usa el color cargado y tiene un sonido suave propio.
+- **Gotero:** toca (o arrastra) sobre el lienzo para cargar el pincel con ese color. Al soltar vuelve a la herramienta de antes.
 
 ## La gata
 
@@ -33,6 +46,19 @@ Abre en Chrome la dirección que aparece en la terminal (normalmente http://loca
 
 Con `npm run dev` corriendo, la terminal también muestra una dirección tipo `http://192.168.x.x:5173/tarde-de-oleo/`.
 Ábrela en Chrome de tu Android y pinta con el dedo.
+
+## Pruebas en el navegador
+
+Los scripts de `pruebas/` abren la app en Chrome (con [Playwright](https://playwright.dev), que hay que tener instalado: `npm i -D playwright && npx playwright install chromium`) y comprueban lo que se ve. Con `npm run dev` corriendo en otra terminal:
+
+```bash
+node pruebas/secador-borde.mjs      # el secador no oscurece la orilla de la pintura
+node pruebas/capas.mjs              # capas: ver, ocultar, ordenar, deshacer, guardar y recargar
+node pruebas/capas.mjs --movil      # lo mismo en un celular emulado
+node pruebas/espatula-gotero.mjs    # la espátula (gruesa y plana) y el gotero
+```
+
+Si la app no está en `http://127.0.0.1:5173/tarde-de-oleo/`, indica la dirección con `PRUEBA_URL`.
 
 ## Otros comandos
 
