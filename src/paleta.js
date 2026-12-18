@@ -22,7 +22,7 @@ const POSICIONES = [
 ];
 
 // Tamaño de la huella de cada pincel sobre la mezcla (unidades virtuales).
-const RADIO_MEZCLA = { redondo: 16, plano: 22, espatula: 26 };
+const RADIO_MEZCLA = { fino: 6, redondo: 16, plano: 22, grande: 34, espatula: 26, borrador: 20, secador: 30 };
 
 // Contorno de la paleta (un riñón); con `conHueco` se le agrega el agujero para el pulgar.
 function formaPaleta(conHueco) {
@@ -325,16 +325,25 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
   let arrastre = null; // { id, ultimo: {x, y}, resto }
 
   function estampar(p, dir, primera) {
+    const herramienta = pincel();
+    const radio = RADIO_MEZCLA[herramienta] / CELDA;
+    const cx = p.x / CELDA;
+    const cy = p.y / CELDA;
+    // El borrador y el secador solo trabajan la mezcla: no cargan color de las bolitas.
+    if (herramienta === 'borrador') {
+      mezcla.borrar(cx, cy, radio, esValida);
+      return;
+    }
+    if (herramienta === 'secador') {
+      mezcla.soplar(cx, cy, radio, esValida);
+      return;
+    }
     const bola = bolaEn(p);
     if (bola >= 0) {
       cargarDeBola(bola, primera);
       return;
     }
-    const forma = pincel();
-    const radio = RADIO_MEZCLA[forma] / CELDA;
-    const cx = p.x / CELDA;
-    const cy = p.y / CELDA;
-    if (forma === 'espatula') {
+    if (herramienta === 'espatula') {
       mezcla.espatular(cx, cy, radio, dir.x, dir.y, esValida);
     } else {
       const antes = brocha.color;

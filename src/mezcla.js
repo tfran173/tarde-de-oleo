@@ -135,7 +135,28 @@ export function crearMezcla(columnas, filas) {
     });
   }
 
-  return { columnas, filas, colores, cantidad, vaciar, pasarPincel, espatular, muestrear };
+  // El secador sobre la mezcla: cada celda con pintura se acerca al promedio de las de alrededor (mezcla espectral).
+  // No lleva pintura a celdas vacías ni arrastra nada: solo suaviza los límites entre colores.
+  function soplar(cx, cy, radio, valida) {
+    const bajo = muestrear(cx, cy, radio, valida);
+    if (!bajo) return;
+    alrededor(cx, cy, radio, valida, (i, f) => {
+      if (cantidad[i] < 0.03) return;
+      const m = f * 0.3;
+      colores[i] = mezclar(colores[i], 1 - m, bajo.color, m);
+    });
+  }
+
+  // El borrador sobre la mezcla: quita pintura (la deja limpia, sin color).
+  function borrar(cx, cy, radio, valida) {
+    alrededor(cx, cy, radio, valida, (i, f) => {
+      if (cantidad[i] === 0) return;
+      cantidad[i] *= 1 - Math.min(1, f * 1.6);
+      if (cantidad[i] < 0.03) { cantidad[i] = 0; colores[i] = null; }
+    });
+  }
+
+  return { columnas, filas, colores, cantidad, vaciar, pasarPincel, espatular, soplar, borrar, muestrear };
 }
 
 export { Color };

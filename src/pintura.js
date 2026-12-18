@@ -1,4 +1,7 @@
-// Motor de pintura WebGL 2: textura de pintura + tela de lino + pinceles (redondo, plano y espátula).
+// Motor de pintura WebGL 2: textura de pintura + tela de lino + herramientas (pinceles fino, redondo, plano y grande,
+// espátula, borrador y secador).
+
+import { FS_SECADOR } from './secador.js';
 
 const VS_PINCEL = `#version 300 es
 // Cada "estampa" es un rectángulo (que puede estar girado) con: x, y (píxeles), tamaño (el lado largo),
@@ -10,6 +13,7 @@ in vec4 aTrazo;         // dirx, diry, carga, semilla
 in vec4 aForma;         // cos, sin, aspecto, plano
 in vec2 aCerdas;        // cerdas a lo largo, dónde empieza a suavizarse el borde
 in vec3 aColor;         // color de la pintura de este trazo
+in float aSurco;        // cuánto relieve dejan las cerdas (1 normal, menos = más liso)
 uniform vec2 uRes;      // tamaño de la textura en píxeles
 out vec2 vUv;
 out float vOpacidad;
@@ -17,6 +21,7 @@ out vec4 vTrazo;
 out vec4 vForma;
 out vec2 vCerdas;
 out vec3 vColor;
+out float vSurco;
 void main() {
   vec2 u = aForma.xy;
   vec2 v = vec2(-u.y, u.x);
@@ -29,6 +34,7 @@ void main() {
   vForma = aForma;
   vCerdas = aCerdas;
   vColor = aColor;
+  vSurco = aSurco;
 }`;
 
 // Cada estampa escribe en DOS texturas a la vez: el color y la altura de la pintura.
@@ -40,6 +46,8 @@ in vec4 vTrazo;
 in vec4 vForma;
 in vec2 vCerdas;
 in vec3 vColor;
+in float vSurco;
+uniform float uBorrar;   // 1 = esta tanda es del borrador: quita pintura en vez de ponerla
 layout(location = 0) out vec4 salidaColor;   // alfa premultiplicado
 layout(location = 1) out vec4 salidaAltura;  // r = altura * alfa
 
@@ -68,6 +76,17 @@ void main() {
 
   // Bordes algo irregulares: cada cerda llega a una distancia distinta.
   float dd = d + (r2 - 0.5) * 0.10;
+
+  // Borrador: no pone nada, deja pasar solo (1 - a) de lo que había. Con la mezcla de la GPU (cero, uno menos alfa)
+  // el color y la altura bajan juntos, así lo que queda de pintura mantiene su relieve, solo más fino.
+  if (uBorrar > 0.5) {
+    float ab = vOpacidad * (1.0 - smoothstep(vCerdas.y, 1.0, dd));
+    if (ab <= 0.0) discard;
+    salidaColor = vec4(0.0, 0.0, 0.0, ab);
+    salidaAltura = vec4(0.0, 0.0, 0.0, ab);
+    return;
+  }
+
   float a = vOpacidad * (1.0 - smoothstep(vCerdas.y, 1.0, dd));
 
   // Con poca pintura (pincel casi seco) algunas cerdas dejan de pintar.
@@ -78,9 +97,9 @@ void main() {
   // Altura: más carga, más grueso. Surcos entre cerdas y un reborde en los costados.
   float espesor = 0.30 + 0.70 * carga;
   float h = espesor * (0.80 + 0.20 * r1);
-  h -= (1.0 - lomo) * (0.10 + 0.22 * seca);
+  h -= (1.0 - lomo) * (0.10 + 0.22 * seca) * vSurco;
   float reborde = smoothstep(0.50, 0.82, dd) * (1.0 - smoothstep(0.86, 1.0, dd));
-  h += reborde * 0.22 * espesor;
+  h += reborde * 0.22 * espesor * vSurco;
   h = clamp(h, 0.0, 1.0);
 
   vec3 color = vColor * (0.96 + 0.08 * r1);
@@ -302,10 +321,20 @@ const MARGEN_LUZ = 10;
 //  cadaCerda: un píxel de ancho por cerda, aproximadamente
 //  nitidez:  dónde empieza a suavizarse el borde (más cerca de 1 = borde más firme)
 //  fuerza, arrastre: solo la espátula. Cuánta pintura se lleva en cada pasada y cuánto la corre (en pasos del pincel)
+//  surco:    cuánto relieve dejan las cerdas (1 normal; menos = pintura más pareja)
+//  paso:     cada cuántos tamaños de pincel se pone una estampa (0.12 = 12 %)
+//  sinCarga: no lleva pintura propia (espátula, borrador, secador): no gasta la carga ni usa el color
+//  borrador: fuerza = cuánta pintura quita cada estampa en el centro (0..1)
+//  secador:  soplo = qué tan lejos mira cada píxel (px CSS), fuerza = cuánto se acerca al promedio en cada pasada,
+//            relieve = cuánto más fuerte se alisa la altura que el color
 export const PINCELES = {
+  fino: { nombre: 'Fino', forma: 'redondo', tamano: 9, aspecto: 1, angulo: 0, vida: 2200, giro: 1.2, cadaCerda: 2, nitidez: 0.9, surco: 0.7 },
   redondo: { nombre: 'Redondo', forma: 'redondo', tamano: 30, aspecto: 1, angulo: 0, vida: 850, giro: 0.8, cadaCerda: 3, nitidez: 0.80 },
   plano: { nombre: 'Plano', forma: 'plano', tamano: 52, aspecto: 0.3, angulo: -0.62, vida: 650, giro: 0.8, cadaCerda: 2.6, nitidez: 0.88 },
-  espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 64, aspecto: 0.26, angulo: 0, vida: 1, giro: 0.45, cadaCerda: 3, nitidez: 0.9, fuerza: 0.5, arrastre: 1.5 },
+  grande: { nombre: 'Grande', forma: 'redondo', tamano: 130, aspecto: 1, angulo: 0, vida: 4200, giro: 0.8, cadaCerda: 5, nitidez: 0.84, surco: 0.55, paso: 0.08 },
+  espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 64, aspecto: 0.26, angulo: 0, vida: 1, giro: 0.45, cadaCerda: 3, nitidez: 0.9, fuerza: 0.5, arrastre: 1.5, sinCarga: true },
+  borrador: { nombre: 'Borrador', forma: 'borrador', tamano: 46, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.55, fuerza: 0.5, sinCarga: true },
+  secador: { nombre: 'Secador', forma: 'secador', tamano: 100, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.09, soplo: 18, fuerza: 0.55, relieve: 1.6, sinCarga: true },
 };
 
 export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alModificar = null } = {}) {
@@ -325,10 +354,12 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   const progEspatula = programa(gl, VS_ESPATULA, FS_ESPATULA);
   const progLuz = programa(gl, VS_PANTALLA, FS_LUZ);
   const progCopia = programa(gl, VS_PANTALLA, FS_COPIA);
-  const uPincel = uniformes(gl, progPincel, ['uRes']);
+  const progSecador = programa(gl, VS_ESPATULA, FS_SECADOR);
+  const uPincel = uniformes(gl, progPincel, ['uRes', 'uBorrar']);
   const uEspatula = uniformes(gl, progEspatula, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uArrastre', 'uFuerza']);
   const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr']);
   const uCopia = uniformes(gl, progCopia, ['uOrigen', 'uOrigenAltura', 'uResNueva', 'uResVieja']);
+  const uSecador = uniformes(gl, progSecador, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uRadio', 'uFuerza', 'uRelieve', 'uGiro']);
 
   // Geometría del pincel: un cuadrado instanciado.
   const vaoPincel = gl.createVertexArray();
@@ -339,9 +370,9 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   const locEsquina = gl.getAttribLocation(progPincel, 'aEsquina');
   gl.enableVertexAttribArray(locEsquina);
   gl.vertexAttribPointer(locEsquina, 2, gl.FLOAT, false, 0, 0);
-  // Cada estampa: 17 números (x, y, tamaño, opacidad, dirx, diry, carga, semilla,
-  // cos, sin, aspecto, plano, cerdas, nitidez, r, g, b).
-  const FLOATS = 17;
+  // Cada estampa: 18 números (x, y, tamaño, opacidad, dirx, diry, carga, semilla,
+  // cos, sin, aspecto, plano, cerdas, nitidez, r, g, b, surco).
+  const FLOATS = 18;
   const bufEstampas = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
   const locEstampa = gl.getAttribLocation(progPincel, 'aEstampa');
@@ -364,6 +395,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   gl.enableVertexAttribArray(locColor);
   gl.vertexAttribPointer(locColor, 3, gl.FLOAT, false, FLOATS * 4, 56);
   gl.vertexAttribDivisor(locColor, 1);
+  const locSurco = gl.getAttribLocation(progPincel, 'aSurco');
+  gl.enableVertexAttribArray(locSurco);
+  gl.vertexAttribPointer(locSurco, 1, gl.FLOAT, false, FLOATS * 4, 68);
+  gl.vertexAttribDivisor(locSurco, 1);
   gl.bindVertexArray(null);
 
   // La espátula dibuja un solo rectángulo por pasada (comparte las esquinas).
@@ -510,9 +545,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   let reserva = 1; // cuánta pintura le queda al pincel: 1 recién cargado, 0 casi seco
   const trazos = new Map(); // id -> estado del trazo
   let estampas = []; // lista plana, FLOATS números por estampa
+  let tandaBorra = false; // la tanda de estampas pendientes es del borrador
   // Zona tocada desde la última luz (píxeles, y hacia abajo).
   let zona = null;
   let pincelActual = PINCELES[pincel] ?? PINCELES.redondo;
+  let herramientaActual = PINCELES[pincel] ? pincel : 'redondo';
 
   function dpr() {
     return ancho / canvas.clientWidth;
@@ -544,7 +581,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     }
   }
 
-  function estampar(x, y, p, t, recorrido) {
+  // escala: 1 = estampa normal; menos = un soplo más suave (el secador quieto en un lugar).
+  function estampar(x, y, p, t, recorrido, escala = 1) {
     const d = dpr();
     const c = t.pincel;
     const tam = tamanoPara(c, p);
@@ -552,15 +590,97 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       espatular(x * d, y * d, tam, p, t);
       return;
     }
+    if (c.forma === 'secador') {
+      soplar(x * d, y * d, tam, p, t, escala);
+      return;
+    }
+    const borra = c.forma === 'borrador';
+    // El borrador y los pinceles van en tandas distintas (mezclan distinto en la GPU).
+    if (estampas.length && borra !== tandaBorra) volcarEstampas();
+    tandaBorra = borra;
     const giro = c.forma === 'plano' ? c.angulo : 0;
     estampas.push(
-      x * d, y * d, tam, 1,
-      t.dx, t.dy, cargaPara(c, t, recorrido, p), t.semilla,
+      x * d, y * d, tam, borra ? c.fuerza * (0.55 + 0.45 * p) : 1,
+      t.dx, t.dy, borra ? 1 : cargaPara(c, t, recorrido, p), t.semilla,
       Math.cos(giro), Math.sin(giro), c.aspecto, c.forma === 'plano' ? 1 : 0,
       c.cerdas, c.nitidez,
       t.rgb[0], t.rgb[1], t.rgb[2],
+      c.surco ?? 1,
     );
     marcarZona(x * d, y * d, tam * 0.5);
+  }
+
+  // Copia la zona (un cuadrado de radio r) del cuadro a texCopia*, para leer de ella mientras se escribe en el cuadro.
+  function copiarZona(x, y, r) {
+    const x0 = Math.max(0, Math.floor(x - r));
+    const x1 = Math.min(ancho, Math.ceil(x + r));
+    const y0 = Math.max(0, Math.floor(y - r));
+    const y1 = Math.min(alto, Math.ceil(y + r));
+    if (x1 <= x0 || y1 <= y0) return false;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fboCopia);
+    const gy0 = alto - y1; // en WebGL la y cuenta desde abajo
+    const gy1 = alto - y0;
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
+    gl.blitFramebuffer(x0, gy0, x1, gy1, x0, gy0, x1, gy1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+    gl.blitFramebuffer(x0, gy0, x1, gy1, x0, gy0, x1, gy1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    return true;
+  }
+
+  // Secador: promedia los colores de alrededor (mezcla espectral) y alisa la altura. Una pasada por estampa.
+  function soplar(x, y, tam, p, t, escala) {
+    if (estampas.length) volcarEstampas();
+    const d = dpr();
+    const c = t.pincel;
+    const radio = tam * 0.5;
+    const alcance = c.soplo * d;
+    if (!copiarZona(x, y, radio + alcance + 3)) return;
+    t.ultimoSoplo = performance.now();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, ancho, alto);
+    gl.useProgram(progSecador);
+    gl.bindVertexArray(vaoEspatula);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaPintura);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaAltura);
+    gl.uniform1i(uSecador.uColor, 0);
+    gl.uniform1i(uSecador.uAltura, 1);
+    gl.uniform2f(uSecador.uRes, ancho, alto);
+    gl.uniform2f(uSecador.uCentro, x, y);
+    gl.uniform2f(uSecador.uEje, 1, 0);
+    gl.uniform2f(uSecador.uMedida, radio, radio);
+    gl.uniform1f(uSecador.uRadio, alcance * (0.75 + 0.25 * p));
+    gl.uniform1f(uSecador.uFuerza, c.fuerza * escala * (0.6 + 0.4 * p));
+    gl.uniform1f(uSecador.uRelieve, c.relieve);
+    gl.uniform1f(uSecador.uGiro, Math.random() * 6.2832);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    marcarZona(x, y, radio + alcance);
+  }
+
+  // Mientras el secador está apoyado en un lugar sigue soplando, un poco más suave (como uno de verdad).
+  let bucleSoplo = 0;
+  function pedirSoplo() {
+    if (!bucleSoplo) bucleSoplo = requestAnimationFrame(soploQuieto);
+  }
+  function soploQuieto(ahora) {
+    bucleSoplo = 0;
+    let hay = false;
+    for (const t of trazos.values()) {
+      if (t.pincel.forma !== 'secador') continue;
+      hay = true;
+      if (ahora - t.ultimoSoplo > 90) {
+        estampar(t.x, t.y, t.p, t, 0, 0.5);
+        pedirDibujo();
+      }
+    }
+    if (hay) pedirSoplo();
   }
 
   // Espátula: arrastra la pintura que ya hay. Se aplica al instante, una pasada por estampa,
@@ -578,24 +698,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
     // Copia la zona (con un margen por el desplazamiento) para leer de ella mientras se escribe.
     const r = largo * 1.06 + arrastre + 3;
-    const x0 = Math.max(0, Math.floor(x - r));
-    const x1 = Math.min(ancho, Math.ceil(x + r));
-    const y0 = Math.max(0, Math.floor(y - r));
-    const y1 = Math.min(alto, Math.ceil(y + r));
-    if (x1 <= x0 || y1 <= y0) return;
-    gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fboCopia);
-    const gy0 = alto - y1; // en WebGL la y cuenta desde abajo
-    const gy1 = alto - y0;
-    gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE]);
-    gl.blitFramebuffer(x0, gy0, x1, gy1, x0, gy0, x1, gy1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
-    gl.blitFramebuffer(x0, gy0, x1, gy1, x0, gy0, x1, gy1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    if (!copiarZona(x, y, r)) return;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, ancho, alto);
@@ -621,8 +724,9 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     // La primera estampa espera a saber hacia dónde va el trazo (para orientar las cerdas).
     trazos.set(id, {
       x: pt.x, y: pt.y, p: pt.p, resto: 0, recorrido: 0, pincel: pincelActual, rgb, reserva0: reserva, recorridoPintado: 0,
-      dx: 1, dy: 0, conDireccion: false, semilla: Math.random() * 100,
+      dx: 1, dy: 0, conDireccion: false, semilla: Math.random() * 100, ultimoSoplo: performance.now(),
     });
+    if (pincelActual.forma === 'secador') pedirSoplo();
   }
 
   function seguirTrazo(id, pt) {
@@ -651,7 +755,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       t.dy = ny;
     }
     // Una estampa cada 12% del tamaño del pincel: sin huecos, trazo continuo.
-    const paso = Math.max(0.6, c.tamano * 0.12);
+    const paso = Math.max(0.6, c.tamano * (c.paso ?? 0.12));
     let recorrido = paso - t.resto;
     while (recorrido <= dist) {
       const k = recorrido / dist;
@@ -660,7 +764,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     }
     t.resto = dist - (recorrido - paso);
     t.recorrido += dist;
-    if (c.forma !== 'espatula') gastarReserva(t);
+    if (!c.sinCarga) gastarReserva(t);
     t.x = pt.x;
     t.y = pt.y;
     t.p = pt.p;
@@ -679,7 +783,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   function terminarTrazo(id) {
     const t = trazos.get(id);
     // Un toque sin movimiento deja una mancha (la espátula sola no deja nada: solo arrastra).
-    if (t && !t.conDireccion && t.pincel.forma !== 'espatula') {
+    if (t && !t.conDireccion && t.pincel.forma !== 'espatula' && t.pincel.forma !== 'secador') {
       estampar(t.x, t.y, t.p, t, 0);
       pedirDibujo();
     }
@@ -693,9 +797,12 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.viewport(0, 0, ancho, alto);
     gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // Pincel: pone color encima. Borrador: deja pasar solo lo que no borra (cero + destino × (1 - alfa)).
+    if (tandaBorra) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(progPincel);
     gl.uniform2f(uPincel.uRes, ancho, alto);
+    gl.uniform1f(uPincel.uBorrar, tandaBorra ? 1 : 0);
     gl.bindVertexArray(vaoPincel);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(estampas), gl.DYNAMIC_DRAW);
@@ -712,7 +819,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   }
 
   function fijarPincel(nombre) {
-    if (PINCELES[nombre]) pincelActual = PINCELES[nombre]; // los trazos ya empezados siguen con el suyo
+    if (PINCELES[nombre]) { // los trazos ya empezados siguen con el suyo
+      pincelActual = PINCELES[nombre];
+      herramientaActual = nombre;
+    }
   }
 
 
@@ -1024,6 +1134,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, leerEstado, cargarEstado,
     reserva: () => reserva,
     pincel: () => pincelActual.forma,
+    herramienta: () => herramientaActual,
     estadistica,
   };
 }

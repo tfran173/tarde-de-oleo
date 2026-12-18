@@ -116,7 +116,7 @@ function conectarGrupo(selector, atributo, inicial, alElegir) {
   elegir(inicial);
 }
 
-const PINCELES = ['redondo', 'plano', 'espatula'];
+const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'borrador', 'secador'];
 const AYUDAS = ['apagado', 'suave', 'fuerte'];
 
 conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES, 'redondo'), (v) => {
@@ -147,7 +147,7 @@ lienzo.addEventListener('pointerdown', (e) => {
   const pt = estabilizador.empezar(e.pointerId, punto(e), e.timeStamp);
   activos.add(e.pointerId);
   pintura.empezarTrazo(e.pointerId, pt);
-  sonido.empezarRoce(e.pointerId, pintura.pincel());
+  sonido.empezarRoce(e.pointerId, pintura.herramienta());
   pista.classList.add('oculta');
   pedirRelajar();
   e.preventDefault();
@@ -210,7 +210,7 @@ const botonesColor = COLORES.map((c) => {
 paleta = crearPaleta(document.getElementById('paleta'), botonesColor, {
   colorInicial: 'ocre',
   alCambiar: () => marcarCambio(),
-  pincel: () => pintura.pincel(),
+  pincel: () => pintura.herramienta(),
   alCargar: (hex, carga) => {
     // El color y la carga que sale de la paleta pasan al pincel del lienzo.
     pintura.cargarPincel(hex, carga);

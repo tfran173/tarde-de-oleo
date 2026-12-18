@@ -3,7 +3,9 @@
 // Tres cosas suenan:
 //  1. El roce del pincel: ruido suave que pasa por filtros. Con la mano rápida suena más fuerte y más claro,
 //     con la mano lenta es un susurro. Pintura mojada = sonido más redondo y blando; pincel seco = más raspado
-//     y con "granos". Cada pincel (redondo, plano, espátula) tiene su propia voz.
+//     y con "granos". Cada herramienta (fino, redondo, plano, grande, espátula, borrador) tiene su propia voz.
+//     El secador es aparte: un zumbido bajo y suave, con un soplo de aire, que suena mientras lo tienes apoyado,
+//     sube con el movimiento y se apaga al soltar.
 //  2. Un ambiente tranquilo: un colchón de acordes lentos, un soplo de aire y notas sueltas tipo caja de música.
 //     Se genera sin parar y nunca se repite, así que no hay un punto donde el loop "corte".
 //  3. Volumen y silencio. Todo pasa por una sola ganancia maestra.
@@ -21,6 +23,21 @@ const SONIDO_PINCEL = {
   redondo: { centro: [520, 1500], q: 0.8, techo: 3200, ganancia: 1.3, vel: 420, grano: 0.12, rapidez: 1.0 },
   plano: { centro: [700, 2100], q: 0.5, techo: 4200, ganancia: 1.5, vel: 380, grano: 0.2, rapidez: 1.2 },
   espatula: { centro: [1300, 3300], q: 2.2, techo: 6200, ganancia: 0.9, vel: 340, grano: 0.5, rapidez: 1.6 },
+  fino: { centro: [900, 2500], q: 1.0, techo: 4600, ganancia: 1.0, vel: 300, grano: 0.15, rapidez: 1.1 },
+  grande: { centro: [360, 1050], q: 0.6, techo: 2300, ganancia: 1.5, vel: 520, grano: 0.1, rapidez: 0.8 },
+  borrador: { centro: [450, 1300], q: 0.7, techo: 2600, ganancia: 1.1, vel: 380, grano: 0.3, rapidez: 1.0 },
+};
+// Estas herramientas no llevan pintura: su sonido no depende de la carga.
+const SIN_CARGA = ['espatula', 'borrador'];
+
+// El secador. motor: frecuencias del zumbido (Hz) y su nivel. aire: banda del soplo. base: nivel con el secador
+// apoyado y quieto (0..1); con la mano en movimiento sube hasta 1. vel: velocidad (px/s) para llegar a ~63 %.
+const SONIDO_SECADOR = {
+  motor: [[92, 0.5], [184, 0.26], [276, 0.07]],
+  aire: { centro: 520, q: 0.55, techo: 1250 },
+  base: 0.25,
+  vel: 320,
+  ganancia: 0.58,
 };
 
 // ---- Ruido y respuestas de eco, generados una sola vez ----
@@ -246,6 +263,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
   let ctx = null;
   let master = null;
   let voz = null; // cadena del roce del pincel
+  let secador = null; // cadena del secador
   let ambiente = null;
   let ruido = null;
   let vol = Math.max(0, Math.min(1, volumen));
@@ -278,13 +296,14 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
 
     ruido = crearRuido(ctx, 4);
     voz = crearVoz();
+    secador = crearSecador();
     ambiente = crearAmbiente(ctx, master, ruido);
 
     ctx.addEventListener('statechange', () => {
       // Si el sistema la pausa (llamada, pantalla apagada), el próximo toque la reanuda.
       if (ctx.state !== 'running') trazosSilenciar();
     });
-    if (import.meta.env.DEV) window.__sonidoDepurar = { ctx, master, voz, ambiente };
+    if (import.meta.env.DEV) window.__sonidoDepurar = { ctx, master, voz, secador, ambiente };
   }
 
   function crearVoz() {
@@ -318,6 +337,64 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     fuente.start();
     temblor.start();
     return { banda, grano, techo, salida, temblor, prof };
+  }
+
+  // El secador: un zumbido de motor (tres tonos graves, redondos) y un soplo de aire (ruido en banda baja).
+  // Siempre está encendido en silencio absoluto (ganancia 0); solo se abre mientras hay un secador apoyado.
+  function crearSecador() {
+    const P = SONIDO_SECADOR;
+    const salida = ctx.createGain();
+    salida.gain.value = 0;
+    salida.connect(master);
+
+    // Motor
+    const motor = ctx.createGain();
+    motor.gain.value = 0.2;
+    const suave = ctx.createBiquadFilter();
+    suave.type = 'lowpass';
+    suave.frequency.value = 520;
+    suave.Q.value = 0.3;
+    motor.connect(suave).connect(salida);
+    const tonos = P.motor.map(([f, g]) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const gg = ctx.createGain();
+      gg.gain.value = g;
+      o.connect(gg).connect(motor);
+      o.start();
+      return { o, f };
+    });
+    // El motor no es perfecto: una variación lenta y mínima de su nivel y de su tono.
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.27;
+    const lfoNivel = ctx.createGain();
+    lfoNivel.gain.value = 0.03;
+    lfo.connect(lfoNivel).connect(motor.gain);
+    const lfoTono = ctx.createGain();
+    lfoTono.gain.value = 1.6;
+    lfo.connect(lfoTono);
+    for (const { o } of tonos) lfoTono.connect(o.detune);
+    lfo.start();
+
+    // Aire
+    const fuente = ctx.createBufferSource();
+    fuente.buffer = ruido;
+    fuente.loop = true;
+    fuente.playbackRate.value = 0.9;
+    const banda = ctx.createBiquadFilter();
+    banda.type = 'bandpass';
+    banda.frequency.value = P.aire.centro;
+    banda.Q.value = P.aire.q;
+    const techo = ctx.createBiquadFilter();
+    techo.type = 'lowpass';
+    techo.frequency.value = P.aire.techo;
+    techo.Q.value = 0.3;
+    const aire = ctx.createGain();
+    aire.gain.value = 1.1;
+    fuente.connect(banda).connect(techo).connect(aire).connect(salida);
+    fuente.start();
+    return { salida, tonos, banda, techo, aire, motor };
   }
 
   // ---- Gestos: el navegador solo deja sonar tras un toque ----
@@ -377,6 +454,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
   function empezarRoce(id, pincel) {
     despertar();
     trazos.set(id, { pincel, x: null, y: null, acum: 0, tAcum: 0, v: 0, ultimo: performance.now(), total: 0, p: 1, h: 1 });
+    if (pincel === 'secador') pedirActualizar(); // suena apoyado, aunque no se mueva
   }
 
   // Cada vez que el pincel avanza. humedad: cuánta pintura lleva (1 mojado, 0 seco). p: presión del lápiz.
@@ -413,7 +491,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     if (!t) return;
     trazos.delete(id);
     // Un toque sin arrastrar deja un golpecito suave (la espátula sola no deja marca).
-    if (t.total < 3 && t.pincel !== 'espatula') toque(t.pincel, t.h);
+    if (t.total < 3 && t.pincel !== 'espatula' && t.pincel !== 'secador') toque(t.pincel, t.h);
     pedirActualizar();
   }
 
@@ -451,14 +529,18 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     const dt = ahora - ultimoTic;
     ultimoTic = ahora;
     let mejor = null;
+    let soplando = null;
     for (const t of trazos.values()) {
       // Si la mano se detiene, la velocidad cae suave a cero.
       if (ahora - t.ultimo > 90) t.v *= Math.exp(-dt / 90);
       if (t.v < 1) t.v = 0;
-      if (!mejor || t.v > mejor.v) mejor = t;
+      if (t.pincel === 'secador') {
+        if (!soplando || t.v > soplando.v) soplando = t;
+      } else if (!mejor || t.v > mejor.v) mejor = t;
     }
     if (!voz || !ctx) return;
     const t0 = ctx.currentTime;
+    actualizarSecador(soplando, t0);
     if (!mejor || mejor.v === 0) {
       voz.salida.gain.setTargetAtTime(0, t0, 0.07);
       if (!trazos.size) {
@@ -469,7 +551,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
       return;
     }
     const P = SONIDO_PINCEL[mejor.pincel] ?? SONIDO_PINCEL.redondo;
-    const h = mejor.pincel === 'espatula' ? 0.5 : mejor.h; // la espátula no lleva pintura propia
+    const h = SIN_CARGA.includes(mejor.pincel) ? 0.5 : mejor.h; // la espátula y el borrador no llevan pintura propia
     const seco = 1 - h;
     const vel = 1 - Math.exp(-mejor.v / P.vel); // 0..1
     const centro = (P.centro[0] + (P.centro[1] - P.centro[0]) * vel) * (0.85 + 0.5 * seco);
@@ -481,6 +563,24 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     voz.prof.gain.setTargetAtTime(Math.min(0.8, P.grano + 0.3 * seco), t0, 0.1);
     voz.temblor.playbackRate.setTargetAtTime(P.rapidez * (0.7 + 0.9 * vel) * (0.8 + 0.5 * seco), t0, 0.1);
     voz.salida.gain.setTargetAtTime(gan, t0, 0.045);
+  }
+
+  // El secador: apoyado suena bajito; con movimiento sube. Al soltar, el motor baja de tono y se apaga.
+  function actualizarSecador(t, t0) {
+    if (!secador) return;
+    const P = SONIDO_SECADOR;
+    if (!t) {
+      secador.salida.gain.setTargetAtTime(0, t0, 0.1);
+      for (const { o, f } of secador.tonos) o.frequency.setTargetAtTime(f * 0.9, t0, 0.2);
+      return;
+    }
+    const vel = 1 - Math.exp(-t.v / P.vel);
+    const nivel = P.base + (1 - P.base) * Math.pow(vel, 0.8);
+    secador.salida.gain.setTargetAtTime(P.ganancia * nivel * (0.85 + 0.15 * t.p), t0, 0.09);
+    for (const { o, f } of secador.tonos) o.frequency.setTargetAtTime(f * (0.97 + 0.08 * vel), t0, 0.15);
+    secador.banda.frequency.setTargetAtTime(P.aire.centro * (0.9 + 0.5 * vel), t0, 0.15);
+    secador.techo.frequency.setTargetAtTime(P.aire.techo * (0.85 + 0.5 * vel), t0, 0.15);
+    secador.aire.gain.setTargetAtTime(0.7 + 0.8 * vel, t0, 0.15);
   }
 
   return {
