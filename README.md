@@ -3,7 +3,7 @@
 Una app web para pintar al óleo sin apuro. Funciona en PC y en Android con Chrome, sin instalar nada.
 Hecha para mí y mis amigos. El plan completo está en [PLAN.md](PLAN.md).
 
-> Estado: **Etapa 6 de 7 + rediseño + pulido + capas + spray y esponja** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, capas, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, espátula de pintura gruesa, esponja que da textura, spray de nubes suaves, borrador, un secador que mezcla colores y suaviza el relieve, y un gotero que toma colores del lienzo), hasta 5 capas, sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
+> Estado: **Etapa 6 de 7 + rediseño + pulido + capas + spray y esponja + cinta de pintor, pincel seco, alisador y tamaño ajustable** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, capas, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, pincel seco que rasca, espátula de pintura gruesa, alisador de metal que aplana el relieve, esponja que da textura, spray de nubes suaves, borrador, un secador que mezcla colores y suaviza el relieve, un gotero que toma colores del lienzo y cinta de pintor para bordes rectos; las que no son variantes de tamaño de otra tienen deslizador de tamaño, y el puntero muestra la forma y la medida reales de cada una), hasta 5 capas, sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
 
 ## Cómo abrirla en tu PC
 
@@ -35,6 +35,29 @@ Abre en Chrome la dirección que aparece en la terminal (normalmente http://loca
 - **Esponja:** toca el lienzo (o arrástrala) y deja un patrón poroso e irregular del color elegido, con relieve. Cada toque es distinto, así que no se ve repetido: va bien para pasto, follaje o detalles rápidos. Con menos pintura, deja más agujeros.
 - Las dos están en la bandeja de la mesa, junto a las demás, y funcionan con capas, deshacer y rehacer, el guardado automático y Guardar PNG. En la zona de mezcla de la paleta actúan como un pincel.
 
+## Cinta de pintor
+
+Para pintar encima sin pasarte, con bordes rectos (un horizonte, un marco).
+
+- Elige la **Cinta** (el rollo, al final de la bandeja) y **arrastra una línea** sobre el lienzo: la cinta cruza todo el lienzo y **tapa el lado derecho de ir de donde empezaste a donde soltaste**. De izquierda a derecha tapa lo de abajo; de derecha a izquierda, lo de arriba. El lado tapado se ve con rayitas.
+- Una línea casi horizontal o vertical (a menos de 3 grados) se endereza sola: un horizonte sale derecho sin esfuerzo.
+- Lo tapado **no se pinta, no se borra, no se mezcla, no se alisa y no recibe spray**. La pintura se corta en una línea recta limpia, justo en el borde de la cinta, también en diagonal y en cualquier capa.
+- Hasta **6 cintas**. Con 4 se arma una ventana: solo se pinta lo que queda dentro.
+- **Quitarla:** con la herramienta, toca la cinta; o usa los botones de abajo (**Quitar cinta** saca la última, **Quitar todas** aparece cuando hay 2 o más; **Cambiar lado** invierte cuál lado tapa la última). Lo ya pintado queda como estaba.
+- Poner y quitar cintas se **deshace y se rehace** como cualquier trazo, se guarda con el cuadro (y su historial) en este navegador, y no sale en el PNG. "Lienzo nuevo" las quita (y se puede deshacer).
+- Suena suave: un roce de papel al tenderla, un golpecito al pegarla y un despegue al quitarla.
+
+## Pincel seco y alisador
+
+- **Pincel seco:** casi sin pintura, rasca. Solo se pega en las cimas de los hilos de la tela, así que se ve el lino entre los pelos y quedan rayitas a lo largo del trazo. Va bien para madera, rocas o un cielo raspado. La pintura es delgada (casi sin relieve).
+- **Alisador:** una espátula de metal que **aplana la pintura** para que se noten menos las líneas de los trazos. **No mueve ni quita color**: solo baja el relieve de las marcas, y siempre deja un poco de textura (por mucho que lo pases no queda lisa como plástico). Se pasa como la espátula, cruzado al avance. Con la cinta, no toca lo tapado.
+- Los dos funcionan con capas, deshacer y rehacer, autoguardado y Guardar PNG, y tienen su propio sonido suave (el seco, un raspado fino; el alisador, un deslizar de metal).
+
+## Tamaño y puntero
+
+- **Deslizador de tamaño** en la mesa, debajo de la bandeja, para las herramientas que no son variantes de tamaño de otra: plano, seco, espátula, alisador, esponja, spray, borrador y secador. El fino, el redondo y el grande ya son el mismo pincel en tres tamaños, así que no lo llevan (ni el gotero ni la cinta). Cada herramienta guarda su tamaño, que se recuerda al recargar. Al mover la barra se ve un momento el puntero con ese tamaño en el lienzo.
+- **Puntero** con la forma y el tamaño reales: círculo (pinceles redondos, seco, borrador, secador), círculo de trazo cortado (esponja y spray, que no tienen borde firme), el rectángulo inclinado del pincel plano, y una franja cruzada al avance para la espátula y el alisador (gira sola hacia donde mueves la mano). Con mouse o lápiz sigue a la mano; con el dedo aparece mientras tocas.
+
 ## La gata
 
 - **Tócala** (clic o toque) y se estira. Solo ella recibe el toque: el resto del lienzo sigue pintando.
@@ -64,6 +87,11 @@ node pruebas/capas.mjs --movil      # lo mismo en un celular emulado
 node pruebas/espatula-gotero.mjs    # la espátula (gruesa y plana) y el gotero
 node pruebas/spray-esponja.mjs      # el spray (nube que se acumula y mezcla) y la esponja (porosa, con relieve)
 node pruebas/spray-esponja.mjs --movil
+node pruebas/cinta.mjs              # la cinta de pintor: borde recto, quitar, deshacer, capas, recargar y gestos
+node pruebas/cinta.mjs --movil
+node pruebas/herramientas-nuevas.mjs   # pincel seco, alisador, deslizador de tamaño, puntero y sonidos
+node pruebas/herramientas-nuevas.mjs --movil
+node pruebas/mesa-pantallas.mjs     # la mesa con 13 herramientas en 7 tamaños de pantalla (celulares, tablets, PC)
 node pruebas/fluidez.mjs            # mide la fluidez al pintar con la CPU frenada (PC; también con --movil)
 ```
 

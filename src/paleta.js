@@ -22,7 +22,7 @@ const POSICIONES = [
 ];
 
 // Tamaño de la huella de cada pincel sobre la mezcla (unidades virtuales).
-const RADIO_MEZCLA = { fino: 6, redondo: 16, plano: 22, grande: 34, espatula: 26, esponja: 18, spray: 24, borrador: 20, secador: 30, cuentagotas: 5 };
+const RADIO_MEZCLA = { fino: 6, redondo: 16, plano: 22, grande: 34, seco: 16, espatula: 26, alisador: 26, esponja: 18, spray: 24, borrador: 20, secador: 30, cuentagotas: 5, cinta: 5 };
 
 // Contorno de la paleta (un riñón); con `conHueco` se le agrega el agujero para el pulgar.
 function formaPaleta(conHueco) {
@@ -357,6 +357,8 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
       cargarDeBola(bola, primera);
       return;
     }
+    // El alisador solo baja relieve (no mueve color) y la cinta no pinta: sobre la mezcla no hacen nada.
+    if (herramienta === 'alisador' || herramienta === 'cinta') return;
     if (herramienta === 'espatula') {
       mezcla.espatular(cx, cy, radio, dir.x, dir.y, esValida);
     } else {

@@ -10,6 +10,10 @@
   <body>
     <main id="marco">
       <canvas id="lienzo"></canvas>
+      <!-- Las cintas de pintor (se dibujan encima del lienzo; no reciben toques y no salen en el PNG) -->
+      <svg id="cintas" aria-hidden="true" focusable="false"></svg>
+      <!-- El puntero: muestra el tamaño y la forma reales de la herramienta (círculo, franja de espátula, etc.) -->
+      <div id="puntero" aria-hidden="true"><svg width="2" height="2" focusable="false"><g id="puntero-giro"></g></svg></div>
       <p id="pista">Baja con la rueda del mouse: ahí están la paleta y los pinceles</p>
       <p id="toast" aria-hidden="true"></p>
 
@@ -135,6 +139,7 @@
 
           <section class="zona zona-pinceles" aria-label="Pinceles">
           <div id="pinceles" role="group" aria-label="Pincel">
+          <div class="estante">
             <button type="button" class="pincel" data-pincel="fino" aria-pressed="false" aria-label="Pincel fino, para detalles">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path class="cerdas" d="M22 4 C23.4 14 24.8 30 24.8 52 L19.2 52 C19.2 30 20.6 14 22 4 Z" fill="url(#g-cerdas)" />
@@ -187,6 +192,19 @@
               </svg>
               <span class="rotulo">Grande</span>
             </button>
+            <button type="button" class="pincel" data-pincel="seco" aria-pressed="false" aria-label="Pincel seco: casi sin pintura, rasca y deja ver la tela entre los pelos">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path class="cerdas" d="M8 15 L11.5 5 L14.5 13 L18 2.5 L21 12 L24.5 2 L27.5 12.5 L31 4.5 L33.5 13.5 L36 7 L36.6 50 L7.4 50 Z" fill="url(#g-cerdas)" />
+                <path class="tinta" d="M8.4 15 L11.5 5 L14.5 13 L18 2.5 L21 12 L24.5 2 L27.5 12.5 L31 4.5 L33.5 13.5 L36 7 L36.2 22 L33 19 L30 24 L26 19.5 L22.5 25 L19 20 L15 24.5 L11.5 19.5 L8.2 23 Z" />
+                <path d="M11 16 L10.4 49 M15 14 L14.6 49 M19 11 L18.8 49 M23 11 L23 49 M27 12 L27.3 49 M31 14 L31.6 49 M34 16 L34.8 49" class="hebras" />
+                <path d="M7.4 50 L36.6 50 L32.5 84 L11.5 84 Z" fill="url(#g-metal)" />
+                <path d="M7.9 57 L36.1 57 M8.7 62 L35.3 62" class="surco" />
+                <path d="M11.5 84 C10.6 104 11 122 13.4 140 C14.8 152 18 162 22 164 C26 162 29.2 152 30.6 140 C33 122 33.4 104 32.5 84 Z" fill="url(#g-madera)" />
+                <path d="M13.6 148 C15.4 156 18.6 162 22 164 C25.4 162 28.6 156 30.4 148 C26 151 18 151 13.6 148 Z" class="punta-mango" />
+                <path d="M16.4 90 C15.4 108 15.4 124 16.8 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Seco</span>
+            </button>
             <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula: deja pintura gruesa y plana">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path d="M22 3 C30 12 38 26 36 36 C34 45 28 50 22 53 C16 50 10 45 8 36 C6 26 14 12 22 3 Z" fill="url(#g-acero)" class="hoja" />
@@ -201,6 +219,22 @@
               </svg>
               <span class="rotulo">Espátula</span>
             </button>
+            <button type="button" class="pincel" data-pincel="alisador" aria-pressed="false" aria-label="Alisador: espátula de metal que aplana la pintura y baja el relieve de los trazos, sin mover el color">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M6 9 Q6 5 10 5 L34 5 Q38 5 38 9 L36.4 44 Q36.2 48 32 48 L12 48 Q7.8 48 7.6 44 Z" fill="url(#g-acero)" class="hoja" />
+                <path d="M9.6 12 L34.4 12 M9.9 18 L34.1 18" class="nervio" />
+                <path d="M12 8.5 L12.8 44" class="brillo" />
+                <path d="M22 48 C22 56 29 58 29 66 C29 73 22 75 22 82" class="cuello" />
+                <path d="M16.5 80 L27.5 80 L26.5 92 L17.5 92 Z" fill="url(#g-metal)" />
+                <path d="M16.9 84 L27.1 84" class="surco" />
+                <path d="M17.5 92 C16 108 14.5 122 15.5 140 C16.5 152 18.5 162 22 164 C25.5 162 27.5 152 28.5 140 C29.5 122 28 108 26.5 92 Z" fill="url(#g-madera)" />
+                <path d="M15.6 148 C16.6 156 19 162 22 164 C25 162 27.4 156 28.4 148 C25 151 19 151 15.6 148 Z" class="punta-mango" />
+                <path d="M19 98 C18 112 17.6 126 18.4 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Alisador</span>
+            </button>
+          </div>
+          <div class="estante">
             <button type="button" class="pincel" data-pincel="esponja" aria-pressed="false" aria-label="Esponja: toca el lienzo con un patrón poroso para dar textura">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path d="M12 14 C14 8 20 5 25 7 C30 4 36 8 37 14 C41 18 40 25 38 30 C41 36 39 44 36 49 C37 55 31 60 26 59 C22 63 15 62 12 57 C7 56 5 49 7 44 C3 38 6 31 8 27 C5 21 8 16 12 14 Z" fill="url(#g-esponja)" class="esponja-cuerpo" />
@@ -274,6 +308,47 @@
               </svg>
               <span class="rotulo">Gotero</span>
             </button>
+            <button type="button" class="pincel" data-pincel="cinta" aria-pressed="false" aria-label="Cinta de pintor: arrastra una línea recta sobre el lienzo; un lado queda tapado para pintar encima sin pasarte">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M18 40 L26 40 L26.6 148 C26.8 156 24.4 163 22 164 C19.6 163 17.2 156 17.4 148 Z" fill="url(#g-madera)" />
+                <path d="M17.6 150 C18.6 157 20 162 22 164 C24 162 25.4 157 26.4 150 C24 152 20 152 17.6 150 Z" class="punta-mango" />
+                <path d="M20 60 C19.6 90 19.6 120 20.2 142" class="brillo" />
+                <path d="M39 38 C42 50 42.6 62 41 76 L36.4 73 L37.6 68 L34 65.4 L35.6 60.4 L32.4 54 Z" class="cinta-cola" />
+                <circle cx="22" cy="34" r="20.5" class="cinta-rollo" />
+                <circle cx="22" cy="34" r="20.5" class="cinta-borde" />
+                <circle cx="22" cy="34" r="15.4" class="cinta-vuelta" />
+                <circle cx="22" cy="34" r="11" class="cinta-vuelta" />
+                <circle cx="22" cy="34" r="7.6" class="cinta-hueco" />
+                <circle cx="22" cy="34" r="4.6" fill="url(#g-madera)" />
+                <path d="M9 24 C11.5 18 16.5 14.4 22 14.4" class="cinta-brillo" />
+              </svg>
+              <span class="rotulo">Cinta</span>
+            </button>
+          </div>
+          </div>
+
+          <!-- Lo que se puede ajustar de la herramienta elegida: el tamaño (solo las que no son variantes de tamaño de otra)
+               o, con la cinta, cambiar de lado y quitar. Ocupa siempre el mismo alto para que la mesa no salte al cambiar de herramienta. -->
+          <div id="opciones" data-modo="nota">
+            <p id="opciones-nota" class="nota-opciones">Elige una herramienta</p>
+            <div id="tamano-fila" class="opciones-fila" hidden>
+              <label for="tamano" class="etiqueta">Tamaño</label>
+              <input type="range" id="tamano" min="10" max="100" step="1" value="50" aria-label="Tamaño de la herramienta" />
+              <output id="tamano-valor" for="tamano" class="valor-tamano">50</output>
+            </div>
+            <div id="cinta-fila" class="opciones-fila" hidden role="group" aria-label="Cinta de pintor">
+              <button type="button" id="cinta-lado" title="Cambiar el lado que tapa la última cinta" aria-label="Cambiar el lado tapado de la última cinta">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8 H18 M14.5 4.5 L18 8 L14.5 11.5" /><path d="M20 16 H6 M9.5 12.5 L6 16 L9.5 19.5" /></svg>
+                <span>Cambiar lado</span>
+              </button>
+              <button type="button" id="cinta-quitar" title="Quitar la última cinta (también se puede tocar una cinta con la herramienta)" aria-label="Quitar la última cinta">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M9 7 V5 H15 V7 M7 7 L8 20 H16 L17 7" /></svg>
+                <span>Quitar cinta</span>
+              </button>
+              <button type="button" id="cinta-todas" title="Quitar todas las cintas" aria-label="Quitar todas las cintas" hidden>
+                <span>Quitar todas</span>
+              </button>
+            </div>
           </div>
           </section>
 

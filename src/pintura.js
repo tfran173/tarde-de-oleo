@@ -1,5 +1,5 @@
 // Motor de pintura WebGL 2: capas de pintura (cada una con su color y su altura) + tela de lino + herramientas
-// (pinceles fino, redondo, plano y grande, espátula, esponja, spray, borrador, secador y cuentagotas).
+// (pinceles fino, redondo, plano, grande y seco, espátula, alisador, esponja, spray, borrador, secador, cuentagotas y cinta).
 //
 // Capas: se pinta siempre en UNA capa (la activa). Las demás se guardan como texturas aparte. Para verlas juntas se
 // "componen" (de abajo hacia arriba, color y altura con la misma mezcla "encima" que usa el pincel) en una textura que
@@ -8,6 +8,7 @@
 
 import { FS_SECADOR } from './secador.js';
 import { FS_SPRAY } from './spray.js';
+import { FS_ALISADOR } from './alisador.js';
 import { curvaKS, linealDeKS, sRGBaLineal } from './espectro.js';
 
 const VS_PINCEL = `#version 300 es
@@ -55,6 +56,9 @@ in vec2 vCerdas;
 in vec3 vColor;
 in float vSurco;
 uniform float uBorrar;   // 1 = esta tanda es del borrador: quita pintura en vez de ponerla
+uniform float uDpr;      // píxeles de la textura por píxel CSS (la trama de la tela se mide en píxeles CSS)
+uniform sampler2D uMascara;   // 1 = tapado con cinta: ahí no se pinta, ni se borra
+uniform float uHayCinta;
 layout(location = 0) out vec4 salidaColor;   // alfa premultiplicado
 layout(location = 1) out vec4 salidaAltura;  // r = altura * alfa
 
@@ -68,14 +72,40 @@ float ruidoV(vec2 p) {
              mix(azar2(i + vec2(0.0, 1.0)), azar2(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-void main() {
+// La trama del lino: la misma que dibuja la luz (FS_LUZ, más abajo; si cambias una, cambia la otra). El pincel seco
+// solo deja pintura en las cimas de los hilos, así que necesita saber dónde están.
+float hashT(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float ruidoT(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hashT(i), hashT(i + vec2(1, 0)), f.x), mix(hashT(i + vec2(0, 1)), hashT(i + vec2(1, 1)), f.x), f.y);
+}
+// 0 = surco entre hilos, hasta ~1 = cima de un hilo.
+float pesoTela(vec2 frag, float dpr) {
+  vec2 p = frag / dpr;
+  p += 2.5 * vec2(ruidoT(p * 0.03), ruidoT(p * 0.03 + 7.0));
+  const float paso = 3.4;
+  vec2 celda = floor(p / paso);
+  vec2 local = fract(p / paso);
+  float arriba = mod(celda.x + celda.y, 2.0);
+  float peso = mix(sin(local.y * 3.14159), sin(local.x * 3.14159), arriba);
+  return peso * (0.75 + 0.25 * hashT(celda));
+}
+
+void sello() {
   vec2 dir = vTrazo.xy;
   float carga = vTrazo.z;
   float semilla = vTrazo.w;
-  // Tipo de huella (vForma.w): 0 redondo, 1 plano, 2 hoja de la espátula, 3 esponja. (El spray no usa estampas: ver spray.js.)
+  // Tipo de huella (vForma.w): 0 redondo, 1 plano, 2 hoja de la espátula, 3 esponja, 4 pincel seco.
+  // (El spray, el secador y el alisador no usan estampas: ver spray.js, secador.js y alisador.js.)
   float espatula = step(1.5, vForma.w) * step(vForma.w, 2.5);
-  float esponja = step(2.5, vForma.w);
-  float plano = min(vForma.w, 1.0) * (1.0 - esponja);
+  float esponja = step(2.5, vForma.w) * step(vForma.w, 3.5);
+  float seco = step(3.5, vForma.w);
+  float plano = min(vForma.w, 1.0) * (1.0 - esponja) * (1.0 - seco);
 
   // Forma: círculo (redondo) o rectángulo de esquinas suaves (plano y espátula).
   vec2 q = abs(vUv);
@@ -146,6 +176,30 @@ void main() {
     return;
   }
 
+  // Pincel seco: casi sin pintura, rasca. Solo se pega en las cimas de los hilos de la tela (la misma trama que se ve),
+  // y cada cerda trae su propia cantidad: queda una huella salpicada, con rayitas a lo largo del trazo, y la tela se ve
+  // entre los pelos. La pintura es delgada (poco relieve, solo el de los hilos; si fuera más alta echaría sombra y los huecos se verían grises). Con menos carga rasca más.
+  if (seco > 0.5) {
+    float ae = vOpacidad * (1.0 - smoothstep(vCerdas.y, 1.0, dd));
+    if (ae <= 0.0) discard;
+    float peso = pesoTela(gl_FragCoord.xy, uDpr);
+    vec2 pc = gl_FragCoord.xy / uDpr;                                  // píxeles CSS
+    float largo = dot(pc, dir);
+    float ancho = dot(pc, vec2(-dir.y, dir.x));
+    float hebra = ruidoV(vec2(largo * 0.045, ancho * 0.55) + semilla) * 0.6 + ruidoV(vec2(largo * 0.13, ancho * 1.3) + semilla * 1.7) * 0.4;   // rayas largas, a lo largo del trazo
+    float parche = ruidoV(pc * 0.07 + semilla);                         // la pintura no llega pareja a todos lados
+    float pelo = 0.30 + 0.70 * r1;                                      // cada cerda trae su cantidad de pintura
+    float tela = smoothstep(0.10, 0.80, peso);                          // los hilos de la tela agarran la pintura; los surcos, no
+    float v = pelo * (0.55 * hebra + 0.45 * tela) * (0.55 + 0.45 * parche) * (0.62 + 0.38 * carga);
+    ae *= smoothstep(0.235, 0.285, v);
+    if (ae <= 0.02) discard;
+    float hs = 0.08 + 0.14 * peso * (0.6 + 0.4 * r1);   // delgada: tan baja que no echa sombra sobre la tela que se ve entre los pelos
+    vec3 cs = vColor * (0.93 + 0.12 * r1);
+    salidaColor = vec4(cs * ae, ae);
+    salidaAltura = vec4(hs * ae, 0.0, 0.0, ae);
+    return;
+  }
+
   float a = vOpacidad * (1.0 - smoothstep(vCerdas.y, 1.0, dd));
 
   // Con poca pintura (pincel casi seco) algunas cerdas dejan de pintar.
@@ -164,6 +218,16 @@ void main() {
   vec3 color = vColor * (0.96 + 0.08 * r1);
   salidaColor = vec4(color * a, a);
   salidaAltura = vec4(h * a, 0.0, 0.0, a);
+}
+
+// Con cinta puesta, lo que cae en la zona tapada no se pinta (ni se borra): el color y la altura se multiplican por lo libre.
+void main() {
+  sello();
+  if (uHayCinta > 0.5) {
+    float libre = 1.0 - texelFetch(uMascara, ivec2(gl_FragCoord.xy), 0).r;
+    salidaColor *= libre;
+    salidaAltura *= libre;
+  }
 }`;
 
 // Un rectángulo (girado) que cubre una zona de la textura: lo usa el secador (cada estampa es una pasada sobre su zona).
@@ -301,6 +365,27 @@ void main() {
   salidaAltura = vec4(h, 0.0, 0.0, 1.0);
 }`;
 
+// La cinta de pintor. Cada cinta es una recta que parte el lienzo en dos: del lado de su normal queda TAPADO, del otro
+// libre. La máscara (1 = tapado) se dibuja una vez cuando cambian las cintas; las herramientas la leen y no tocan lo tapado.
+// Con varias cintas, está tapado todo lo que alguna tape: lo libre es lo que queda entre ellas (4 cintas hacen una ventana).
+const MAX_CINTAS = 6;
+const FS_MASCARA = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform int uN;
+uniform vec4 uCinta[${MAX_CINTAS}];   // x, y (píxeles, y hacia abajo): un punto de la recta; z, w: hacia el lado tapado
+out vec4 salida;
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  float m = 0.0;
+  for (int i = 0; i < ${MAX_CINTAS}; i++) {
+    if (i >= uN) break;
+    float s = dot(p - uCinta[i].xy, uCinta[i].zw);   // distancia con signo a la recta, en píxeles
+    m = max(m, smoothstep(-0.5, 0.5, s));            // borde de un píxel: sin escalones en las diagonales
+  }
+  salida = vec4(m, 0.0, 0.0, 1.0);
+}`;
+
 // Copia pintura y altura a texturas nuevas (al cambiar el tamaño de la ventana).
 const FS_COPIA = `#version 300 es
 precision highp float;
@@ -359,7 +444,7 @@ function uniformes(gl, prog, nombres) {
 const MARGEN_LUZ = 10;
 
 // Los tres pinceles. Todos los tamaños son píxeles CSS (con mouse o dedo, presión = 1).
-//  forma:    'redondo' | 'plano' | 'espatula' | 'esponja' | 'spray'
+//  forma:    'redondo' | 'plano' | 'espatula' | 'esponja' | 'spray' | 'seco' | 'alisador' | 'borrador' | 'secador'
 //  aspecto:  alto / largo de la huella (1 = círculo)
 //  angulo:   giro fijo de la huella en radianes (solo el plano lo usa; el redondo es simétrico)
 //  vida:     cuántos píxeles de trazo gasta la mayor parte de la carga (más grande = dura más)
@@ -377,21 +462,45 @@ const MARGEN_LUZ = 10;
 //  borrador: fuerza = cuánta pintura quita cada estampa en el centro (0..1)
 //  secador:  soplo = qué tan lejos mira cada píxel (px CSS), fuerza = cuánto se acerca al promedio en cada pasada,
 //            relieve = cuánto más fuerte se alisa la altura que el color
+//  seco:     pincel casi sin pintura: solo se pega en las cimas de los hilos de la tela (ver FS_PINCEL)
+//  alisador: espátula de metal que baja el relieve sin mover el color. alisa = { alcance (px CSS que mira cada píxel),
+//            fuerza (cuánto se acerca al grosor promedio en cada pasada), piso (relieve que siempre se deja) }
+//  tamanoMin / tamanoMax: solo las herramientas que NO son variantes de tamaño de otra tienen deslizador de tamaño
+//            (el fino, el redondo y el grande son el mismo pincel en tres medidas: no lo llevan)
+//  huella:   qué parte del `tamano` se ve de verdad pintada (para el puntero); si falta, sale de `nitidez`
 export const PINCELES = {
   fino: { nombre: 'Fino', forma: 'redondo', tamano: 9, aspecto: 1, angulo: 0, vida: 2200, giro: 1.2, cadaCerda: 2, nitidez: 0.9, surco: 0.7 },
   redondo: { nombre: 'Redondo', forma: 'redondo', tamano: 30, aspecto: 1, angulo: 0, vida: 850, giro: 0.8, cadaCerda: 3, nitidez: 0.80 },
-  plano: { nombre: 'Plano', forma: 'plano', tamano: 52, aspecto: 0.3, angulo: -0.62, vida: 650, giro: 0.8, cadaCerda: 2.6, nitidez: 0.88 },
+  plano: { nombre: 'Plano', forma: 'plano', tamano: 52, aspecto: 0.3, angulo: -0.62, vida: 650, giro: 0.8, cadaCerda: 2.6, nitidez: 0.88, tamanoMin: 20, tamanoMax: 120 },
+  seco: { nombre: 'Seco', forma: 'seco', tamano: 46, aspecto: 1, angulo: 0, vida: 1800, giro: 0.8, cadaCerda: 3.4, nitidez: 0.82, paso: 0.07, tamanoMin: 14, tamanoMax: 120 },
   grande: { nombre: 'Grande', forma: 'redondo', tamano: 130, aspecto: 1, angulo: 0, vida: 4200, giro: 0.8, cadaCerda: 5, nitidez: 0.84, surco: 0.55, paso: 0.08 },
-  espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 76, aspecto: 0.2, angulo: 0, vida: 3200, giro: 0.45, cadaCerda: 3, nitidez: 0.93, paso: 0.1 },
-  esponja: { nombre: 'Esponja', forma: 'esponja', tamano: 58, aspecto: 1, angulo: 0, vida: 1500, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.7, poros: 5.2 },
-  spray: { nombre: 'Spray', forma: 'spray', tamano: 110, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.5, paso: 0.14, flujo: 0.055, sinGasto: true },
-  borrador: { nombre: 'Borrador', forma: 'borrador', tamano: 46, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.55, fuerza: 0.5, sinCarga: true },
-  secador: { nombre: 'Secador', forma: 'secador', tamano: 100, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.09, soplo: 18, fuerza: 0.55, relieve: 1.6, sinCarga: true },
+  espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 76, aspecto: 0.2, angulo: 0, vida: 3200, giro: 0.45, cadaCerda: 3, nitidez: 0.93, paso: 0.1, tamanoMin: 30, tamanoMax: 180 },
+  alisador: { nombre: 'Alisador', forma: 'alisador', tamano: 84, aspecto: 0.17, angulo: 0, vida: 1, giro: 0.45, cadaCerda: 4, nitidez: 0.9, paso: 0.07, sinCarga: true, alisa: { alcance: 4, fuerza: 0.5, piso: 0.03 }, tamanoMin: 30, tamanoMax: 180 },
+  esponja: { nombre: 'Esponja', forma: 'esponja', tamano: 58, aspecto: 1, angulo: 0, vida: 1500, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.7, poros: 5.2, huella: 0.85, tamanoMin: 24, tamanoMax: 150 },
+  spray: { nombre: 'Spray', forma: 'spray', tamano: 110, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.5, paso: 0.14, flujo: 0.055, sinGasto: true, huella: 0.8, tamanoMin: 40, tamanoMax: 260 },
+  borrador: { nombre: 'Borrador', forma: 'borrador', tamano: 46, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.55, fuerza: 0.5, sinCarga: true, tamanoMin: 10, tamanoMax: 150 },
+  secador: { nombre: 'Secador', forma: 'secador', tamano: 100, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.09, soplo: 18, fuerza: 0.55, relieve: 1.6, sinCarga: true, huella: 0.85, tamanoMin: 40, tamanoMax: 260 },
 };
 
-export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alCambiarCapas = null, alModificar = null } = {}) {
+// Las cerdas que caben a lo largo de cada pincel (más grande, más cerdas, hasta un tope).
+function cerdasDe(c) {
+  return Math.min(30, Math.max(5, Math.round(c.tamano / c.cadaCerda)));
+}
+
+// Datos de una herramienta para la interfaz (el puntero y el deslizador de tamaño). Los tamaños son píxeles CSS.
+export function infoHerramienta(nombre) {
+  const c = PINCELES[nombre];
+  if (!c) return null;
+  return {
+    nombre, forma: c.forma, tamano: c.tamano, aspecto: c.aspecto, angulo: c.angulo, giro: c.giro,
+    huella: c.huella ?? (1 + c.nitidez) / 2,
+    ajustable: !!c.tamanoMin, min: c.tamanoMin ?? c.tamano, max: c.tamanoMax ?? c.tamano, inicial: c.tamanoInicial ?? c.tamano,
+  };
+}
+
+export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alCambiarCapas = null, alCambiarCintas = null, alModificar = null } = {}) {
   // Cuántas cerdas caben a lo largo de cada pincel.
-  for (const c of Object.values(PINCELES)) c.cerdas = Math.min(30, Math.max(5, Math.round(c.tamano / c.cadaCerda)));
+  for (const c of Object.values(PINCELES)) { c.tamanoInicial ??= c.tamano; c.cerdas = cerdasDe(c); }
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
   if (!gl) throw new Error('WebGL 2 no disponible');
 
@@ -408,7 +517,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   const progCopia = programa(gl, VS_PANTALLA, FS_COPIA);
   const progSecador = programa(gl, VS_ZONA, FS_SECADOR);
   const progSpray = programa(gl, VS_ZONA, FS_SPRAY);
-  const uPincel = uniformes(gl, progPincel, ['uRes', 'uBorrar']);
+  const progAlisador = programa(gl, VS_ZONA, FS_ALISADOR);
+  const progMascara = programa(gl, VS_PANTALLA, FS_MASCARA);
+  const uPincel = uniformes(gl, progPincel, ['uRes', 'uBorrar', 'uDpr', 'uMascara', 'uHayCinta']);
+  const uMascara = uniformes(gl, progMascara, ['uRes', 'uN']);
+  uMascara.uCinta = gl.getUniformLocation(progMascara, 'uCinta');
   const uCapas = uniformes(gl, progCapas, ['uC0', 'uC1', 'uC2', 'uC3', 'uC4', 'uH0', 'uH1', 'uH2', 'uH3', 'uH4', 'uN']);
   gl.useProgram(progCapas);
   for (let k = 0; k < 5; k++) { // el color de la capa k va en la unidad k y su altura en la unidad 5 + k
@@ -417,9 +530,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   }
   const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr']);
   const uCopia = uniformes(gl, progCopia, ['uOrigen', 'uOrigenAltura', 'uResNueva', 'uResVieja']);
-  const uSpray = uniformes(gl, progSpray, ['uRes', 'uP0', 'uP1', 'uRadio', 'uAlfa', 'uN', 'uRgb', 'uCorrS', 'uSemilla', 'uColor', 'uAltura', 'uCentro', 'uEje', 'uMedida']);
+  const uSpray = uniformes(gl, progSpray, ['uRes', 'uP0', 'uP1', 'uRadio', 'uAlfa', 'uN', 'uRgb', 'uCorrS', 'uSemilla', 'uColor', 'uAltura', 'uCentro', 'uEje', 'uMedida', 'uMascara', 'uHayCinta']);
   uSpray.uKsS = gl.getUniformLocation(progSpray, 'uKsS');
-  const uSecador = uniformes(gl, progSecador, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uRadio', 'uFuerza', 'uRelieve', 'uGiro']);
+  const uSecador = uniformes(gl, progSecador, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uRadio', 'uFuerza', 'uRelieve', 'uGiro', 'uMascara', 'uHayCinta']);
+  const uAlisador = uniformes(gl, progAlisador, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uRadio', 'uFuerza', 'uPiso', 'uGiro', 'uMascara', 'uHayCinta']);
 
   // Geometría del pincel: un cuadrado instanciado.
   const vaoPincel = gl.createVertexArray();
@@ -486,6 +600,9 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   //  - copia*:  copia de pintura y altura de la capa activa que lee el secador mientras escribe en la original
   let texCopiaPintura = null;
   let texCopiaAltura = null;
+  let texMascara = null; // la cinta de pintor: 1 donde está tapado (ver FS_MASCARA); una textura de un solo canal
+  const UNIDAD_MASCARA = 10; // la unidad de textura donde las herramientas la leen (las capas usan de la 0 a la 9)
+  const fboMascara = gl.createFramebuffer();
   const fbo = gl.createFramebuffer(); // escribe en el color y la altura de la capa activa a la vez
   const fboLuz = gl.createFramebuffer();
   const fboCopia = gl.createFramebuffer();
@@ -588,6 +705,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     const nuevaCopiaAltura = crearTextura(fmtAltura, w, h);
     const nuevaCompColor = crearTextura(fmtColor, w, h);
     const nuevaCompAltura = crearTextura(fmtAltura, w, h);
+    const nuevaMascara = crearTextura({ interno: gl.R8, formato: gl.RED, tipo: gl.UNSIGNED_BYTE }, w, h);
 
     // Conserva lo ya pintado (color y altura de cada capa) al cambiar el tamaño de la ventana, y acomoda igual los pasos
     // del historial: todo queda pegado arriba a la izquierda.
@@ -598,6 +716,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     if (texCopiaAltura) gl.deleteTexture(texCopiaAltura);
     if (texCompColor) gl.deleteTexture(texCompColor);
     if (texCompAltura) gl.deleteTexture(texCompAltura);
+    if (texMascara) gl.deleteTexture(texMascara);
+    texMascara = nuevaMascara;
     texCopiaPintura = nuevaCopiaPintura;
     texCopiaAltura = nuevaCopiaAltura;
     texCompColor = nuevaCompColor;
@@ -611,6 +731,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     alto = h;
     canvas.width = w;
     canvas.height = h;
+    dibujarMascara(); // las cintas están en píxeles CSS: con otro tamaño de textura se dibujan de nuevo
 
     if (!capas.length) { // la primera vez: una capa vacía
       const primera = crearCapa('Capa 1');
@@ -758,6 +879,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       soplar(x * d, y * d, tam, p, t, escala);
       return;
     }
+    if (c.forma === 'alisador') {
+      alisar(x * d, y * d, tam, t);
+      return;
+    }
     const borra = c.forma === 'borrador';
     // El borrador y los pinceles van en tandas distintas (mezclan distinto en la GPU).
     if (estampas.length && borra !== tandaBorra) volcarEstampas();
@@ -765,6 +890,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     // La hoja de la espátula va cruzada al avance: su largo es perpendicular a la dirección del trazo.
     const espatula = c.forma === 'espatula';
     const esponja = c.forma === 'esponja';
+    const seco = c.forma === 'seco';
     let giro = c.forma === 'plano' ? c.angulo : 0;
     let tamEstampa = tam;
     let semilla = t.semilla;
@@ -778,7 +904,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     estampas.push(
       x * d, y * d, tamEstampa, borra ? c.fuerza * (0.55 + 0.45 * p) : 1,
       t.dx, t.dy, borra ? 1 : cargaPara(c, t, recorrido, p), semilla,
-      espatula ? -t.dy : Math.cos(giro), espatula ? t.dx : Math.sin(giro), c.aspecto, espatula ? 2 : esponja ? 3 : c.forma === 'plano' ? 1 : 0,
+      espatula ? -t.dy : Math.cos(giro), espatula ? t.dx : Math.sin(giro), c.aspecto, espatula ? 2 : esponja ? 3 : seco ? 4 : c.forma === 'plano' ? 1 : 0,
       cerdas, c.nitidez,
       t.rgb[0], t.rgb[1], t.rgb[2],
       c.surco ?? 1,
@@ -841,8 +967,47 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.uniform1f(uSecador.uFuerza, c.fuerza * escala * (0.6 + 0.4 * p));
     gl.uniform1f(uSecador.uRelieve, c.relieve);
     gl.uniform1f(uSecador.uGiro, Math.random() * 6.2832);
+    usarMascara(uSecador);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     marcarZona(x, y, radio + alcance);
+  }
+
+  // Espátula de alisado: la hoja va cruzada al avance (como la espátula de pintura) y en cada estampa baja un poco el
+  // relieve de la pintura que toca. No mueve ni quita color: solo se dibuja en la textura de altura. Actúa en la capa activa.
+  function alisar(x, y, tam, t) {
+    if (estampas.length) volcarEstampas();
+    const d = dpr();
+    const c = t.pincel;
+    const medioLargo = tam * 0.5;
+    const medioAlto = tam * c.aspecto * 0.5;
+    const alcance = c.alisa.alcance * d;
+    const r = Math.hypot(medioLargo, medioAlto) + alcance + 3;
+    if (!copiarZona(x, y, r)) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, ancho, alto);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.useProgram(progAlisador);
+    gl.bindVertexArray(vaoZona);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaPintura);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaAltura);
+    gl.uniform1i(uAlisador.uColor, 0);
+    gl.uniform1i(uAlisador.uAltura, 1);
+    gl.uniform2f(uAlisador.uRes, ancho, alto);
+    gl.uniform2f(uAlisador.uCentro, x, y);
+    gl.uniform2f(uAlisador.uEje, -t.dy, t.dx);
+    gl.uniform2f(uAlisador.uMedida, medioLargo, medioAlto);
+    gl.uniform1f(uAlisador.uRadio, alcance);
+    gl.uniform1f(uAlisador.uFuerza, c.alisa.fuerza);
+    gl.uniform1f(uAlisador.uPiso, c.alisa.piso);
+    gl.uniform1f(uAlisador.uGiro, Math.random() * 6.2832);
+    usarMascara(uAlisador);
+    gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]); // solo la altura: el color queda exactamente como estaba
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    marcarZona(x, y, r);
   }
 
   // Mientras el secador está apoyado en un lugar sigue soplando, un poco más suave (como uno de verdad).
@@ -923,6 +1088,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.uniform1fv(uSpray.uKsS, t.espectro.ks);
     gl.uniform3f(uSpray.uCorrS, ...t.espectro.corr);
     gl.uniform1f(uSpray.uSemilla, Math.random() * 100);
+    usarMascara(uSpray);
     // El rectángulo que cubre el camino (girado hacia donde va la boquilla) más el radio de la nube.
     const ex = largo > 0.01 ? (x1 - x0) / largo : 1;
     const ey = largo > 0.01 ? (y1 - y0) / largo : 0;
@@ -1051,6 +1217,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.useProgram(progPincel);
     gl.uniform2f(uPincel.uRes, ancho, alto);
     gl.uniform1f(uPincel.uBorrar, tandaBorra ? 1 : 0);
+    gl.uniform1f(uPincel.uDpr, dpr());
+    usarMascara(uPincel);
     gl.bindVertexArray(vaoPincel);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(estampas), gl.DYNAMIC_DRAW);
@@ -1070,9 +1238,129 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     if (PINCELES[nombre]) { // los trazos ya empezados siguen con el suyo
       pincelActual = PINCELES[nombre];
       herramientaActual = nombre;
-    } else if (nombre === 'cuentagotas') { // no es un pincel: no pinta, solo toma colores (ver tomarColor)
+    } else if (nombre === 'cuentagotas' || nombre === 'cinta') { // no son pinceles: no pintan (ver tomarColor y ponerCinta)
       herramientaActual = nombre;
     }
+  }
+
+  // Cambia el tamaño de una herramienta (píxeles CSS). Solo las que no son variantes de tamaño de otra lo permiten.
+  // Devuelve el tamaño que quedó, o null si esa herramienta no tiene tamaño ajustable.
+  function fijarTamano(nombre, px) {
+    const c = PINCELES[nombre];
+    if (!c?.tamanoMin || !Number.isFinite(px)) return null;
+    c.tamano = Math.round(Math.max(c.tamanoMin, Math.min(c.tamanoMax, px)));
+    c.cerdas = cerdasDe(c);
+    return c.tamano;
+  }
+
+  // ---- Cinta de pintor ----
+  // Cada cinta es una recta (en píxeles CSS del lienzo) que parte el lienzo en dos: del lado al que apunta su normal (nx, ny)
+  // queda todo tapado; del otro, libre. Tapado = no se pinta, no se borra, no se mezcla, no se alisa. Los trazos que pasan
+  // por encima se cortan en una línea recta limpia, justo donde se puso la cinta. Quitarla deja la pintura como quedó.
+  // Entran al historial (deshacer y rehacer) y se guardan con el cuadro.
+  const ANCHO_CINTA = 16; // lo que se dibuja de ancha (pegada al lado tapado) y lo que mide para tocarla
+  let cintas = [];
+
+  const copiaCintas = (lista = cintas) => lista.map((c) => ({ x: c.x, y: c.y, nx: c.nx, ny: c.ny }));
+
+  function cintaValida(c) {
+    return c && [c.x, c.y, c.nx, c.ny].every(Number.isFinite) && Math.abs(Math.hypot(c.nx, c.ny) - 1) < 0.01;
+  }
+
+  // Dibuja la máscara (una pasada de pantalla completa; son pocas rectas).
+  function dibujarMascara() {
+    if (!texMascara) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboMascara);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texMascara, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.viewport(0, 0, ancho, alto);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.useProgram(progMascara);
+    gl.bindVertexArray(vaoVacio);
+    const d = dpr();
+    const datos = new Float32Array(MAX_CINTAS * 4);
+    cintas.forEach((c, i) => datos.set([c.x * d, c.y * d, c.nx, c.ny], i * 4));
+    gl.uniform2f(uMascara.uRes, ancho, alto);
+    gl.uniform1i(uMascara.uN, cintas.length);
+    gl.uniform4fv(uMascara.uCinta, datos);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // La máscara en su unidad de textura, para la herramienta que está por dibujar con el programa `u`.
+  function usarMascara(u) {
+    gl.activeTexture(gl.TEXTURE0 + UNIDAD_MASCARA);
+    gl.bindTexture(gl.TEXTURE_2D, texMascara);
+    gl.uniform1i(u.uMascara, UNIDAD_MASCARA);
+    gl.uniform1f(u.uHayCinta, cintas.length ? 1 : 0);
+  }
+
+  function aplicarCintas(lista) {
+    cintas = copiaCintas(lista.filter(cintaValida)).slice(0, MAX_CINTAS);
+    dibujarMascara();
+    alCambiarCintas?.(copiaCintas(), MAX_CINTAS);
+  }
+
+  // Un cambio en las cintas es un paso del historial (sin pixeles: solo guarda cómo estaban y cómo quedaron).
+  function pasoCinta(antes, despues) {
+    return {
+      id: ++idPaso, tipo: 'capas', cinta: true, refs: [], antes: copiaCintas(antes), despues: copiaCintas(despues),
+      deshacer() { aplicarCintas(this.antes); },
+      rehacer() { aplicarCintas(this.despues); },
+    };
+  }
+
+  function cambiarCintas(nuevas) {
+    volcarEstampas();
+    const antes = copiaCintas();
+    aplicarCintas(nuevas);
+    pasoActual = null;
+    empujarPaso(pasoCinta(antes, cintas));
+    alModificar?.();
+  }
+
+  // Tiende una cinta por la recta que pasa por los dos puntos. Tapa el lado derecho de ir de (x0, y0) a (x1, y1) (de
+  // izquierda a derecha se tapa lo de abajo). Devuelve el número de la cinta, 'corta' (muy corta para saber hacia dónde va)
+  // o 'llena' (ya hay el máximo).
+  function ponerCinta(x0, y0, x1, y1) {
+    const largo = Math.hypot(x1 - x0, y1 - y0);
+    if (largo < 12) return 'corta';
+    if (cintas.length >= MAX_CINTAS) return 'llena';
+    const dx = (x1 - x0) / largo;
+    const dy = (y1 - y0) / largo;
+    cambiarCintas([...cintas, { x: x0, y: y0, nx: -dy, ny: dx }]);
+    return cintas.length - 1;
+  }
+
+  function quitarCinta(i) {
+    if (!(i >= 0 && i < cintas.length)) return false;
+    cambiarCintas(cintas.filter((_, j) => j !== i));
+    return true;
+  }
+
+  function quitarCintas() {
+    if (!cintas.length) return false;
+    cambiarCintas([]);
+    return true;
+  }
+
+  // Cambia el lado que tapa una cinta.
+  function voltearCinta(i) {
+    if (!(i >= 0 && i < cintas.length)) return false;
+    cambiarCintas(cintas.map((c, j) => (j === i ? { ...c, nx: -c.nx, ny: -c.ny } : c)));
+    return true;
+  }
+
+  // La cinta que se toca en (x, y) (píxeles CSS): la que tiene ahí su tira. -1 si ninguna. holgura = lo que se perdona.
+  function cintaCerca(x, y, holgura = 6) {
+    let mejor = -1;
+    let dist = Infinity;
+    cintas.forEach((c, i) => {
+      const s = (x - c.x) * c.nx + (y - c.y) * c.ny; // dónde cae: 0 = el borde libre, hasta ANCHO_CINTA = el otro borde de la tira
+      const lejos = Math.abs(s - ANCHO_CINTA / 2) - ANCHO_CINTA / 2;
+      if (lejos <= holgura && lejos < dist) { mejor = i; dist = lejos; }
+    });
+    return mejor;
   }
 
 
@@ -1353,15 +1641,17 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   function lienzoNuevo() {
     volcarEstampas();
     const antes = capas.slice();
+    const cintasAntes = copiaCintas();
     const activaAntes = capaActiva;
     const vacia = crearCapa('Capa 1');
     capas.length = 0;
     capas.push(vacia);
     activar(vacia);
+    aplicarCintas([]); // un lienzo nuevo no trae cinta
     terminarCambioDeCapas({
       id: ++idPaso, tipo: 'capas', refs: [...antes, vacia],
-      deshacer() { capas.length = 0; capas.push(...antes); activar(activaAntes); capasCambiaron(); },
-      rehacer() { capas.length = 0; capas.push(vacia); activar(vacia); capasCambiaron(); },
+      deshacer() { capas.length = 0; capas.push(...antes); activar(activaAntes); aplicarCintas(cintasAntes); capasCambiaron(); },
+      rehacer() { capas.length = 0; capas.push(vacia); activar(vacia); aplicarCintas([]); capasCambiaron(); },
     });
   }
 
@@ -1466,7 +1756,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboLeer);
       salida.push({ ...info, ...leerRegion(0, 0, ancho, alto) });
     }
-    return { ancho, alto, flotante, activa: capaActiva.id, capas: salida };
+    return { ancho, alto, flotante, activa: capaActiva.id, capas: salida, cintas: copiaCintas() };
   }
 
   // Pone un cuadro guardado (de leerEstado) sobre el lienzo. Si la ventana es de otro tamaño, queda pegado arriba a la izquierda.
@@ -1518,6 +1808,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       capas.push(capa);
     }
     activar(capas.find((c) => c.id === est.activa) ?? capas[capas.length - 1]);
+    aplicarCintas(Array.isArray(est.cintas) ? est.cintas : []);
     pasoActual = null;
     avisarHistorial();
     capasCambiaron();
@@ -1583,6 +1874,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     const salida = [];
     for (let i = pilaDeshacer.length - 1; i >= 0 && salida.length < maximo; i--) {
       const paso = pilaDeshacer[i];
+      if (paso.cinta) { // un cambio de cintas: se guarda tal cual, sin pixeles
+        salida.push({ tipo: 'cinta', antes: copiaCintas(paso.antes), despues: copiaCintas(paso.despues) });
+        continue;
+      }
       if (paso.agregada) {
         if (!capas.includes(paso.agregada)) break;
         salida.push({ tipo: 'agregar', capa: paso.agregada.id, indice: paso.indice, antes: paso.antes?.id ?? null });
@@ -1606,6 +1901,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   function cargarPasos(est, lista) {
     if (!lista?.length || est?.ancho !== ancho || est?.alto !== alto || est?.flotante !== flotante) return 0;
     for (const r of lista) {
+      if (r.tipo === 'cinta') {
+        if (![r.antes, r.despues].every((l) => Array.isArray(l) && l.length <= MAX_CINTAS && l.every(cintaValida))) return 0;
+        continue;
+      }
       if (!capas.some((c) => c.id === r.capa)) return 0;
       if (r.tipo === 'agregar') continue;
       if (!(r.w > 0 && r.h > 0) || r.x < 0 || r.y < 0 || r.x + r.w > ancho || r.y + r.h > alto) return 0;
@@ -1616,6 +1915,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     const nuevos = [];
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     for (const r of lista) {
+      if (r.tipo === 'cinta') { // las cintas ya están como quedaron: solo se arma el paso que las deshace
+        nuevos.push(pasoCinta(r.antes, r.despues));
+        continue;
+      }
       const capa = capas.find((c) => c.id === r.capa);
       if (r.tipo === 'agregar') { // la capa ya está: solo se arma el paso que la saca
         nuevos.push(pasoAgregar(capa, r.indice, capas.find((c) => c.id === r.antes) ?? capas[0]));
@@ -1678,6 +1981,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel, cargarPincel,
     guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, leerEstado, cargarEstado, leerPasos, cargarPasos,
     agregarCapa, borrarCapa, activarCapa, fijarVisible, moverCapa, tomarColor,
+    fijarTamano, tamanoDe: (nombre) => PINCELES[nombre]?.tamano ?? null,
+    ponerCinta, quitarCinta, quitarCintas, voltearCinta, cintaCerca, cintas: () => copiaCintas(), maxCintas: MAX_CINTAS, anchoCinta: ANCHO_CINTA,
     capas: infoCapas,
     capaActivaVisible: () => !!capaActiva?.visible,
     maxCapas: MAX_CAPAS,

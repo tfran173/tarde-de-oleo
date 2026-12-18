@@ -1,12 +1,12 @@
-// Guardado automático: el cuadro (las capas, cada una con su color y su altura, y la mezcla de la paleta) vive en IndexedDB,
-// en este navegador.
+// Guardado automático: el cuadro (las capas, cada una con su color y su altura, las cintas de pintor y la mezcla de la paleta)
+// vive en IndexedDB, en este navegador.
 // No sale de tu aparato. IndexedDB aguanta varios megas (localStorage no), y los bytes se comprimen con gzip
 // cuando el navegador puede, porque un lienzo casi vacío se achica muchísimo.
 
 const BD = 'tarde-de-oleo';
 const TIENDA = 'cuadro';
 const CLAVE = 'actual';
-const VERSION = 2; // 1 = un solo cuadro sin capas (se sigue pudiendo leer)
+const VERSION = 2; // 1 = un solo cuadro sin capas (se sigue pudiendo leer). Las cintas se agregaron después sin cambiar la versión: un cuadro sin `cintas` no tiene.
 
 function abrir() {
   return new Promise((resolver, rechazar) => {
@@ -89,7 +89,10 @@ async function comprimirCapa(c) {
   return { version: c.version, gz, color: color.slice().buffer, altura: altura.slice().buffer };
 }
 
-// Guarda un cuadro: { ancho, alto, flotante, activa, capas } de pintura.leerEstado(), la mezcla de la paleta y, si se
+// Los pasos que no llevan pixeles (agregar una capa, poner o quitar cintas) se guardan tal cual.
+const sinPixeles = (p) => p.tipo === 'agregar' || p.tipo === 'cinta';
+
+// Guarda un cuadro: { ancho, alto, flotante, activa, capas, cintas } de pintura.leerEstado(), la mezcla de la paleta y, si se
 // quiere, los últimos pasos de deshacer de pintura.leerPasos() (del más reciente al más viejo). De una capa que no cambió
 // (sin color) se usa lo que ya se había comprimido antes.
 export async function guardarCuadro(cuadro, mezcla, pasos = []) {
@@ -103,12 +106,16 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
     capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, gz: z.gz, color: z.color, altura: z.altura });
   }
   // Pasos de deshacer: los nuevos se comprimen; los que ya se guardaron antes salen del caché.
-  const idsPasos = new Set(pasos.filter((p) => p.tipo !== 'agregar').map((p) => p.id));
+  const idsPasos = new Set(pasos.filter((p) => !sinPixeles(p)).map((p) => p.id));
   for (const id of cachePasos.keys()) if (!idsPasos.has(id)) cachePasos.delete(id);
   const guardados = [];
   for (const p of pasos) {
     if (p.tipo === 'agregar') { // un cambio de capas sin pixeles
       guardados.push({ tipo: 'agregar', capa: p.capa, indice: p.indice, antes: p.antes });
+      continue;
+    }
+    if (p.tipo === 'cinta') { // un cambio de cintas: cómo estaban y cómo quedaron
+      guardados.push({ tipo: 'cinta', antes: p.antes, despues: p.despues });
       continue;
     }
     if (!cachePasos.has(p.id) && p.color) cachePasos.set(p.id, await comprimirPaso(p));
@@ -124,6 +131,7 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
     flotante: cuadro.flotante,
     activa: cuadro.activa,
     capas,
+    cintas: cuadro.cintas ?? [],
     mezcla,
     pasos: guardados,
   };
@@ -152,7 +160,7 @@ export async function leerCuadro() {
   const pasos = [];
   try {
     for (const p of r.pasos ?? []) {
-      if (p.tipo === 'agregar') { pasos.push(p); continue; }
+      if (sinPixeles(p)) { pasos.push(p); continue; }
       const { color, altura } = await abrirBytes(p.gz, p.color, p.altura);
       pasos.push({ capa: p.capa ?? 1, x: p.x, y: p.y, w: p.w, h: p.h, color, altura });
     }
@@ -161,7 +169,7 @@ export async function leerCuadro() {
   }
   return {
     pasos,
-    cuadro: { ancho: r.ancho, alto: r.alto, flotante: r.flotante, activa: r.activa ?? capas[capas.length - 1].id, capas },
+    cuadro: { ancho: r.ancho, alto: r.alto, flotante: r.flotante, activa: r.activa ?? capas[capas.length - 1].id, capas, cintas: r.cintas ?? [] },
     mezcla: r.mezcla,
     fecha: r.fecha,
   };

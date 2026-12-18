@@ -96,7 +96,7 @@ for (const h of ['esponja', 'spray']) {
   ok((await b.getAttribute('aria-pressed')) === 'true' && (await P('herramienta')) === h, `el botón de la bandeja elige ${h}`);
 }
 const anchos = await pagina.evaluate(() => [...document.querySelectorAll('#pinceles .pincel')].map((b) => Math.round(b.getBoundingClientRect().width)));
-ok(anchos.length === 10 && anchos.every((w) => w >= 36), `la bandeja tiene 10 herramientas, todas de 36 px o más de ancho (${anchos.join(',')})`);
+ok(anchos.length === 13 && anchos.every((w) => w >= 36), `la bandeja tiene 13 herramientas (en uno o dos estantes), todas de 36 px o más de ancho (${anchos.join(',')})`);
 ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sin scroll horizontal');
 await pagina.reload();
 await pagina.waitForFunction(() => !document.getElementById('empezar').disabled);

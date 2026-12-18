@@ -3,7 +3,8 @@
 // Tres cosas suenan:
 //  1. El roce del pincel: ruido suave que pasa por filtros. Con la mano rápida suena más fuerte y más claro,
 //     con la mano lenta es un susurro. Pintura mojada = sonido más redondo y blando; pincel seco = más raspado
-//     y con "granos". Cada herramienta (fino, redondo, plano, grande, espátula, esponja, borrador) tiene su propia voz.
+//     y con "granos". Cada herramienta (fino, redondo, plano, grande, seco, espátula, alisador, esponja, borrador y la
+//     cinta mientras la tiendes) tiene su propia voz. La cinta de pintor además suena sola al pegarla y al despegarla.
 //     El secador es aparte: un zumbido bajo y suave, con un soplo de aire, que suena mientras lo tienes apoyado,
 //     sube con el movimiento y se apaga al soltar.
 //     El spray también es aparte: un siseo suave y alto, como aire que sale, que suena todo el rato que lo mantienes
@@ -33,9 +34,15 @@ const SONIDO_PINCEL = {
   borrador: { centro: [450, 1300], q: 0.7, techo: 2600, ganancia: 1.1, vel: 380, grano: 0.3, rapidez: 1.0 },
   // La esponja suena sorda y esponjosa: grave, con granitos rápidos (los poros).
   esponja: { centro: [240, 700], q: 0.4, techo: 1500, ganancia: 1.35, vel: 300, grano: 0.38, rapidez: 1.7 },
+  // El pincel seco rasca la tela: más agudo y entrecortado que los demás (cerdas casi sin pintura), pero bajito y suave.
+  seco: { centro: [1100, 3000], q: 1.1, techo: 5600, ganancia: 1.05, vel: 340, grano: 0.62, rapidez: 2.4 },
+  // El alisador de metal se desliza sobre la pintura: un "shhh" parejo, sin granos, un poco más claro que la espátula.
+  alisador: { centro: [520, 1250], q: 0.55, techo: 2500, ganancia: 1.15, vel: 280, grano: 0.05, rapidez: 0.5 },
+  // La cinta al tenderla: papel que se despega, un crujido fino y rápido.
+  cinta: { centro: [1700, 3300], q: 0.9, techo: 5200, ganancia: 0.8, vel: 380, grano: 0.72, rapidez: 3.4 },
 };
-// Su sonido no depende de la carga: la espátula siempre desliza igual de suave y el borrador no lleva pintura.
-const SIN_CARGA = ['espatula', 'borrador'];
+// Su sonido no depende de la carga: la espátula y el alisador siempre deslizan igual de suave, y el borrador y la cinta no llevan pintura.
+const SIN_CARGA = ['espatula', 'alisador', 'borrador', 'cinta'];
 
 // El secador. motor: frecuencias del zumbido (Hz) y su nivel. aire: banda del soplo. base: nivel con el secador
 // apoyado y quieto (0..1); con la mano en movimiento sube hasta 1. vel: velocidad (px/s) para llegar a ~63 %.
@@ -665,7 +672,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     fuente.buffer = ruido;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = (pincel === 'plano' ? 900 : pincel === 'esponja' ? 380 : 600) + (1 - humedad) * 500;
+    lp.frequency.value = ({ plano: 900, esponja: 380, seco: 1500, alisador: 520 }[pincel] ?? 600) + (1 - humedad) * 500;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(0.5 * (0.6 + 0.4 * humedad), t + 0.006);
@@ -673,6 +680,52 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     fuente.connect(lp).connect(g).connect(master);
     fuente.start(t, Math.random() * 3);
     fuente.stop(t + 0.4);
+  }
+
+  // La cinta de pintor, dos sonidos sueltos y suaves. 'poner': un roce corto de papel y un golpecito al pegarla.
+  // 'quitar': el despegue, un crujido que sube y se apaga. Los dos usan el mismo ruido de siempre, filtrado.
+  function sonidoCinta(tipo) {
+    if (!ctx || ctx.state !== 'running' || mudo || !ruido) return;
+    const t = ctx.currentTime;
+    const quitar = tipo === 'quitar';
+    const dur = quitar ? 0.34 : 0.13;
+    const fuente = ctx.createBufferSource();
+    fuente.buffer = ruido;
+    const banda = ctx.createBiquadFilter();
+    banda.type = 'bandpass';
+    banda.Q.value = 1.1;
+    banda.frequency.setValueAtTime(quitar ? 1500 : 2400, t);
+    banda.frequency.linearRampToValueAtTime(quitar ? 3300 : 1800, t + dur);
+    const techo = ctx.createBiquadFilter();
+    techo.type = 'lowpass';
+    techo.frequency.value = 5200;
+    const g = ctx.createGain();
+    // El crujido: el nivel salta al azar cada ~15 ms, bajo una envolvente suave.
+    const pico = quitar ? 0.5 : 0.3;
+    g.gain.setValueAtTime(0, t);
+    for (let k = 0; k * 0.015 < dur; k++) {
+      const x = (k * 0.015) / dur;
+      const env = quitar ? Math.sin(Math.PI * Math.pow(x, 0.7)) : 1 - x;
+      g.gain.linearRampToValueAtTime(pico * Math.max(0, env) * (0.3 + 0.7 * Math.random()), t + k * 0.015 + 0.008);
+    }
+    g.gain.linearRampToValueAtTime(0, t + dur + 0.03);
+    fuente.connect(banda).connect(techo).connect(g).connect(master);
+    fuente.start(t, Math.random() * 3);
+    fuente.stop(t + dur + 0.1);
+    if (!quitar) { // al pegarla: un golpecito sordo
+      const f2 = ctx.createBufferSource();
+      f2.buffer = ruido;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 420;
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0, t + dur);
+      g2.gain.linearRampToValueAtTime(0.42, t + dur + 0.006);
+      g2.gain.setTargetAtTime(0, t + dur + 0.012, 0.03);
+      f2.connect(lp).connect(g2).connect(master);
+      f2.start(t + dur, Math.random() * 3);
+      f2.stop(t + dur + 0.3);
+    }
   }
 
   function trazosSilenciar() {
@@ -773,6 +826,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     empezarRoce,
     moverRoce,
     terminarRoce,
+    cinta: sonidoCinta,
     estado: () => ({ contexto: ctx?.state ?? 'sin crear', volumen: vol, silenciado: mudo, ronroneo: !!ronroneo }),
   };
 }
