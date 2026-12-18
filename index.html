@@ -21,6 +21,94 @@
           <svg viewBox="0 0 12 12" class="flecha" aria-hidden="true"><path d="M2 7.5 L6 3.5 L10 7.5" /></svg>
         </button>
 
+        <!-- La gata dormilona: duerme sobre su cojín, junto a la pestaña, y sube y baja con la mesa. Dibujo propio.
+             Los colores salen de variables CSS (ver "Gata" en style.css): el pelaje cambia con data-pelaje. -->
+        <div id="gata" data-pelaje="calico" aria-hidden="true">
+          <svg viewBox="0 0 140 100" focusable="false">
+            <defs>
+              <linearGradient id="gata-volumen" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity="0.2" />
+                <stop offset="0.45" stop-color="#fff" stop-opacity="0" />
+                <stop offset="1" stop-color="#000" stop-opacity="0.24" />
+              </linearGradient>
+              <linearGradient id="gata-cojin" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#d98d6c" /><stop offset="1" stop-color="#a95f42" />
+              </linearGradient>
+              <clipPath id="gata-recorte-cuerpo"><path d="M34 82 C28 62 44 36 80 32 C112 29 134 46 133 66 C132 77 128 82 118 82 Z" /></clipPath>
+              <clipPath id="gata-recorte-cabeza"><path d="M14 68 C12 54 22 46 36 46 C50 46 60 54 58 68 C57 78 48 82 36 82 C24 82 15 78 14 68 Z" /></clipPath>
+            </defs>
+
+            <!-- Cojín -->
+            <path class="cojin" d="M4 88 C4 83 18 81 70 81 C122 81 136 83 136 88 C136 95 122 98 70 98 C18 98 4 95 4 88 Z" fill="url(#gata-cojin)" />
+            <path class="cojin-hilo" d="M12 89 C30 92 110 92 128 89" />
+
+            <g transform="translate(0 6)">
+              <!-- Cola: el tramo de atrás no se mueve; la punta se agita de vez en cuando -->
+              <g id="gata-cola">
+                <path class="cola" d="M123 71 C138 76 128 81 102 80" />
+                <g id="gata-cola-punta">
+                  <path class="cola punta" d="M102 80 C90 79.4 82 78 75 76.5" />
+                </g>
+              </g>
+
+              <!-- Lomo: respira -->
+              <g id="gata-lomo">
+                <g id="gata-cuerpo">
+                  <path class="piel contorno" d="M34 82 C28 62 44 36 80 32 C112 29 134 46 133 66 C132 77 128 82 118 82 Z" />
+                  <g clip-path="url(#gata-recorte-cuerpo)">
+                    <path class="mancha-1" d="M56 30 C80 22 108 26 124 40 C118 54 94 52 78 47 C64 43 54 38 56 30 Z" />
+                    <path class="mancha-2" d="M104 50 C122 46 138 58 136 78 C124 82 108 76 104 50 Z" />
+                    <path class="blanco" d="M30 84 C32 70 44 63 58 63 C64 70 68 78 72 84 Z" />
+                    <g class="rayas">
+                      <path d="M68 33 C71 42 71 49 68 56 M82 31 C86 40 86 49 82 58 M96 31 C101 40 101 49 98 58 M110 35 C115 43 115 51 112 60" />
+                    </g>
+                    <path d="M26 30 H140 V84 H26 Z" fill="url(#gata-volumen)" />
+                  </g>
+                  <path class="pliegue" d="M96 52 C112 50 124 60 120 76 M92 80 C104 70 112 72 118 80" />
+                  <path class="contorno-solo" d="M34 82 C28 62 44 36 80 32 C112 29 134 46 133 66 C132 77 128 82 118 82" />
+                </g>
+              </g>
+
+              <!-- Cabeza apoyada en las patas -->
+              <g id="gata-cabeza">
+                <g id="gata-oreja-i">
+                  <path class="oreja-a contorno" d="M16 58 L17 37 L31 48 Z" />
+                  <path class="oreja-dentro" d="M19.5 54 L20 42.5 L27.5 48.6 Z" />
+                </g>
+                <g id="gata-oreja-d">
+                  <path class="oreja-b contorno" d="M42 47 L54 37 L58 58 Z" />
+                  <path class="oreja-dentro" d="M46 48.5 L53 42 L55 53 Z" />
+                </g>
+                <path class="piel contorno" d="M14 68 C12 54 22 46 36 46 C50 46 60 54 58 68 C57 78 48 82 36 82 C24 82 15 78 14 68 Z" />
+                <g clip-path="url(#gata-recorte-cabeza)">
+                  <path class="mancha-1" d="M10 44 L33 44 C30 52 26 60 18 63 C12 62 8 52 10 44 Z" />
+                  <path class="mancha-2" d="M42 44 L62 44 L62 62 C54 62 48 56 42 44 Z" />
+                  <path class="hocico" d="M24 74 C26 66 32 64 37 64 C42 64 48 66 50 74 C50 80 44 84 37 84 C30 84 24 80 24 74 Z" />
+                  <g class="rayas"><path d="M30 47 L31 53 M36 46 L36 53 M42 47 L41 53" /></g>
+                  <path d="M10 44 H62 V84 H10 Z" fill="url(#gata-volumen)" />
+                </g>
+                <path class="ojo" d="M22.5 63 Q27 67.5 31.5 63 M42.5 63 Q47 67.5 51.5 63" />
+                <path class="nariz" d="M34.2 68 L39.8 68 L37 71.4 Z" />
+                <path class="boca" d="M37 71.4 L37 73 M37 73 Q34.4 75.2 32.2 73.6 M37 73 Q39.6 75.2 41.8 73.6" />
+                <path class="bigotes" d="M26 72 L15 70.5 M26 74 L16 76 M48 72 L59 70.5 M48 74 L58 76" />
+              </g>
+
+              <!-- Patas delanteras bajo la barbilla -->
+              <g id="gata-patas">
+                <path class="pata contorno" d="M16 80 C16 75 22 74 27 75 C32 76 34 79 33 82 L17 82 C16.4 81.6 16 81 16 80 Z" />
+                <path class="pata contorno" d="M40 80 C40 75.4 46 74 51 75.4 C56 77 58 79.6 57 82 L41 82 C40.4 81.6 40 81 40 80 Z" />
+                <path class="dedos" d="M21 82 L21 79.6 M27 82 L27 79.2 M46 82 L46 79.4 M52 82 L52 79.6" />
+              </g>
+            </g>
+
+            <!-- Zzz: se elevan despacio sobre la cabeza -->
+            <g class="zzz">
+              <path id="gata-z1" d="M24 30 H31 L24 38 H31" />
+              <path id="gata-z2" d="M36 20 H41 L36 26 H41" />
+            </g>
+          </svg>
+        </div>
+
         <div id="mesa-interior" inert>
           <section class="zona zona-paleta" aria-label="Paleta">
             <div id="paleta-caja">
@@ -137,6 +225,25 @@
                 <button type="button" class="ayuda" data-ayuda="apagado" aria-pressed="false">Apagado</button>
                 <button type="button" class="ayuda" data-ayuda="suave" aria-pressed="true">Suave</button>
                 <button type="button" class="ayuda" data-ayuda="fuerte" aria-pressed="false">Fuerte</button>
+              </div>
+            </div>
+
+            <div id="gata-ajustes" role="group" aria-label="Gata">
+              <span class="etiqueta">Gata</span>
+              <div class="fila">
+                <button type="button" class="pelaje" data-pelaje="calico" aria-pressed="true" aria-label="Pelaje calicó" title="Calicó"></button>
+                <button type="button" class="pelaje" data-pelaje="tuxedo" aria-pressed="false" aria-label="Pelaje esmoquin, negra con blanco" title="Esmoquin"></button>
+                <button type="button" class="pelaje" data-pelaje="naranja" aria-pressed="false" aria-label="Pelaje naranja" title="Naranja"></button>
+                <button type="button" class="pelaje" data-pelaje="gris" aria-pressed="false" aria-label="Pelaje gris" title="Gris"></button>
+                <button type="button" class="pelaje" data-pelaje="negra" aria-pressed="false" aria-label="Pelaje negro" title="Negra"></button>
+                <span class="separador" aria-hidden="true"></span>
+                <button type="button" id="ronroneo" aria-pressed="false" aria-label="Ronroneo de la gata" title="Ronroneo bajito de la gata">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="almohadilla" d="M12 12.6 C14.9 12.6 17.4 15.4 17.4 17.5 C17.4 19.1 16.2 19.8 14.9 19.5 C13.8 19.2 13 19 12 19 C11 19 10.2 19.2 9.1 19.5 C7.8 19.8 6.6 19.1 6.6 17.5 C6.6 15.4 9.1 12.6 12 12.6 Z" />
+                    <ellipse class="dedo" cx="5.6" cy="11" rx="1.9" ry="2.4" /><ellipse class="dedo" cx="9.4" cy="6.8" rx="1.9" ry="2.5" />
+                    <ellipse class="dedo" cx="14.6" cy="6.8" rx="1.9" ry="2.5" /><ellipse class="dedo" cx="18.4" cy="11" rx="1.9" ry="2.4" />
+                  </svg>
+                </button>
               </div>
             </div>
 

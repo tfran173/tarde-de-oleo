@@ -7,7 +7,7 @@ Tiene pintura con relieve (brillo y sombra), pinceles, una paleta de madera para
 sonidos relajantes del pincel. Es solo para mí y mis amigos.
 
 Está inspirada en Slowbrush, pero con nombre, personaje y diseño propios (no se copia nada de Slowbrush).
-El personaje (una gata dormilona) queda para la v2.
+El personaje (una gata dormilona) llegó en la v2 (etapa 6d).
 
 ## Tecnología
 
@@ -41,6 +41,7 @@ Una etapa por conversación.
 | 6 | Interfaz calmada | ✅ Hecha |
 | 6b | Rediseño: la mesa de trabajo sube desde abajo | ✅ Hecha |
 | 6c | Herramientas nuevas: pincel fino, pincel grande, borrador y secador | ✅ Hecha (en revisión, pull request abierto) |
+| 6d | v2: la gata dormilona | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -84,6 +85,11 @@ Arriba solo el lienzo, sin botones encima. Al bajar aparece la **mesa de trabajo
 **Pedido de Tomas:** "un pincel mas fino, un gran pincel circular para rellenar un fondo, ect, y un difuminador avanzado (no se si se pueda hacer como quiero, ya que muchas veces los difuminadores hacen que un color termine llenando el lugar en vez de crear la transicion y degradado de los colores) y tal vez un borrador, tal vez una idea divertida sea que el difuminador sea un secador, y tenga un sonido relajante de secador".
 Pincel fino, pincel grande redondo, borrador y un difuminador con forma de secador de pelo, todos en la bandeja de la mesa con dibujo propio.
 **Prueba:** en PC y en celular, pintar con el fino y con el grande; pintar azul junto a amarillo, pasar el secador por el límite y ver el degradado verde; borrar con el borrador y comprobar que se ve la tela; oír el secador (sube al mover, calla al soltar).
+
+### 6d. La gata dormilona (v2) ✅
+**Pedido de Tomas:** "la gata dormilona, tal vez customizable (como calico, tuxedo, ect)".
+Una gata con dibujo propio duerme sobre un cojín junto a la pestaña de la mesa. Respira, mueve la oreja o la cola y se estira de vez en cuando. Se elige el pelaje en la mesa (calicó, esmoquin, naranja, gris, negra) y hay un ronroneo opcional.
+**Prueba:** cambiar de pelaje y recargar; encender el ronroneo, silenciar y bajar el volumen; pintar y ver que la gata se queda quieta.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -269,3 +275,22 @@ Prueba en Android y publicación en GitHub Pages.
 - El secador también suaviza un poco el borde de la pintura sobre la tela (la pintura se corre unos píxeles), pero no se come el cuadro.
 - Con 7 herramientas, en celular acostado y vertical los botones quedan algo más angostos (40 a 50 px): se tocan bien, pero con dedos grandes conviene probarlo.
 - El dibujo del secador (y del borrador) es propio, sin copiar ninguno existente.
+
+## Registro de la gata dormilona (6d)
+
+**Hecho**
+- **Dibujo** (`#gata` en `index.html`, SVG propio): gata acurrucada con la cabeza sobre las patas, cola enroscada y cojín terracota con hilvanes. Vive dentro de `#mesa`, justo a la derecha de la pestaña, así que sube y baja con ella; cerrada, queda sentada en el borde de abajo. No recibe toques (el dedo la atraviesa) y mide 96-128 px de ancho (84 px en celular acostado).
+- **Pelajes** (variables CSS en `style.css`, atributo `data-pelaje`): calicó, esmoquin, naranja (atigrada), gris (atigrada) y negra. Se eligen con cinco muestras redondas en la mesa, sección "Gata". Se guarda en `pelaje` del navegador (por defecto calicó). Las negras llevan un contorno claro para que se vean sobre la madera oscura.
+- **Movimiento** (`src/gata.js` + animaciones CSS, solo `transform` y `opacity`): respira (4,6 s) y salen "z" suaves. Cada 7-17 s hace una cosa distinta a la anterior: mueve la oreja, agita la punta de la cola o se estira (3,8 s). Con `prefers-reduced-motion` queda quieta.
+- **No molesta al pincel:** mientras hay un trazo, la gata se pausa (clase `quieta`: animaciones en pausa, no se programa nada) y se aclara al 30 % para no tapar lo que pintas; al soltar vuelve. Tiene capa propia (`will-change`, `contain`), así que no repinta la mesa.
+- **Ronroneo** (`src/sonido.js`, `ronronear()`): opcional y apagado al principio (botón de la patita; se guarda en `ronroneo`). Es un tren de pulsos de 24,5 Hz con sus armónicos hasta ~380 Hz más un soplo de aire al mismo ritmo, bajo una respiración lenta de 0,23 Hz. Pasa por la ganancia maestra: **el botón de silencio y el volumen lo controlan** igual que al resto. Apagado se desarma por completo (no gasta CPU). Si estaba encendido al recargar, empieza con el primer toque (Empezar a pintar), como todo el audio. Si lo enciendes con el sonido en silencio, avisa.
+
+**Probado** (Chrome headless, PC 1280 x 800 con mouse y Pixel 7 emulado en 412 x 915, 844 x 390 y 360 x 640, con toque)
+- Los cinco pelajes se ven bien sobre el lienzo y sobre la mesa; el elegido y el ronroneo sobreviven a recargar.
+- Ronroneo: sonando (nivel RMS ~0,02 con volumen 60 %, antes de subirlo un poco), silencio lo deja en 0 y suspende el audio, volumen 0 lo deja en ~0, apagarlo lo desarma.
+- Acciones de oreja, cola y estirarse corren y terminan solas; al pintar la gata pasa a `quieta` y al soltar se reanuda.
+- Fluidez con la CPU frenada 4x (como un celular de gama media), 120 puntos de trazo: mediana 16,7 ms por cuadro y p95 33 ms, igual con la gata, sin ella o sin pausarla. Consola sin errores.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7): cómo suena el ronroneo en el parlante del celular (las frecuencias graves casi no salen en parlantes chicos) y cuánto tapa la gata la esquina de abajo.
+- Con la mesa cerrada la gata cubre una esquinita del lienzo abajo a la derecha (~100 x 70 px) mientras no pintas.

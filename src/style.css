@@ -557,3 +557,183 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   #pista, #bienvenida, #bienvenida .tarjeta, #toast, #empezar { transition: none; animation: none; }
 }
+
+/* ---- La gata dormilona ----
+   Duerme sobre su cojín al lado de la pestaña, encima del borde de la mesa: sube y baja con ella. No recibe toques
+   (el dedo atraviesa) y, mientras pintas, se queda quieta y se vuelve casi transparente. */
+
+#gata {
+  --base: #f4eee2; --cola: var(--base); --punta: var(--base); --patas: var(--base);
+  --mancha-1: transparent; --mancha-2: transparent; --blanco: transparent; --hocico: var(--base);
+  --oreja-a: var(--base); --oreja-b: var(--base); --oreja-dentro: #e8a9a0;
+  --raya: #000; --rayas: 0; --contorno: rgba(70, 50, 35, 0.5); --rasgos: #4a3a30; --nariz: #e3a0a0;
+  --respira: 0.035;
+  position: absolute;
+  left: calc(50% + 62px);
+  bottom: calc(100% - 3px);
+  width: clamp(96px, 15vw, 128px);
+  pointer-events: none;
+  contain: layout paint style;
+  will-change: transform; /* capa propia: sus movimientos no repintan la mesa */
+  transition: opacity 0.6s ease;
+}
+#gata.quieta { opacity: 0.3; }
+#gata svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+#gata[data-pelaje='calico'] {
+  --base: #f4eee2; --mancha-1: #d98a3d; --mancha-2: #2f2a27; --oreja-a: #d98a3d; --oreja-b: #2f2a27;
+  --cola: #d98a3d; --punta: #2f2a27; --patas: #f7f2e8;
+}
+#gata[data-pelaje='tuxedo'] {
+  --base: #2f2b29; --blanco: #f5f0e6; --hocico: #f5f0e6; --patas: #f5f0e6; --cola: #2f2b29; --punta: #2f2b29;
+  --oreja-a: #2f2b29; --oreja-b: #2f2b29; --contorno: rgba(245, 239, 230, 0.3); --rasgos: #85796f; --nariz: #d8a0a0;
+}
+#gata[data-pelaje='naranja'] {
+  --base: #dc8a3e; --raya: #b3581d; --rayas: 0.55; --hocico: #f3d3a6; --blanco: #f3d3a6; --patas: #e9a45c;
+  --cola: #dc8a3e; --punta: #b3581d; --oreja-a: #dc8a3e; --oreja-b: #dc8a3e;
+}
+#gata[data-pelaje='gris'] {
+  --base: #8d939a; --raya: #5c6269; --rayas: 0.45; --hocico: #b9bec3; --patas: #a6abb1;
+  --cola: #8d939a; --punta: #5c6269; --oreja-a: #8d939a; --oreja-b: #8d939a; --nariz: #c98e92;
+}
+#gata[data-pelaje='negra'] {
+  --base: #38332f; --cola: #38332f; --punta: #38332f; --patas: #38332f; --hocico: #403a36;
+  --oreja-a: #38332f; --oreja-b: #38332f; --contorno: rgba(245, 239, 230, 0.32); --rasgos: #8a7f75;
+  --nariz: #a07a78; --oreja-dentro: #6a4a48;
+}
+
+#gata .cojin-hilo { fill: none; stroke: rgba(255, 235, 220, 0.4); stroke-width: 1.2; stroke-dasharray: 3 3; stroke-linecap: round; }
+#gata .cojin { stroke: rgba(70, 35, 20, 0.35); stroke-width: 1; }
+#gata .piel { fill: var(--base); }
+#gata .contorno { stroke: var(--contorno); stroke-width: 1.2; stroke-linejoin: round; }
+#gata .contorno-solo { fill: none; stroke: var(--contorno); stroke-width: 1.2; stroke-linecap: round; }
+#gata .pliegue { fill: none; stroke: rgba(0, 0, 0, 0.16); stroke-width: 1.2; stroke-linecap: round; }
+#gata .mancha-1 { fill: var(--mancha-1); }
+#gata .mancha-2 { fill: var(--mancha-2); }
+#gata .blanco { fill: var(--blanco); }
+#gata .hocico { fill: var(--hocico); }
+#gata .rayas { fill: none; stroke: var(--raya); stroke-width: 3; stroke-linecap: round; opacity: var(--rayas); }
+#gata .cola { fill: none; stroke: var(--cola); stroke-width: 9; stroke-linecap: round; }
+#gata .cola.punta { stroke: var(--punta); stroke-width: 8.4; }
+#gata .oreja-a { fill: var(--oreja-a); }
+#gata .oreja-b { fill: var(--oreja-b); }
+#gata .oreja-dentro { fill: var(--oreja-dentro); opacity: 0.85; }
+#gata .pata { fill: var(--patas); }
+#gata .dedos { fill: none; stroke: rgba(0, 0, 0, 0.2); stroke-width: 1; stroke-linecap: round; }
+#gata .ojo { fill: none; stroke: var(--rasgos); stroke-width: 1.6; stroke-linecap: round; }
+#gata .nariz { fill: var(--nariz); stroke: var(--nariz); stroke-width: 1; stroke-linejoin: round; }
+#gata .boca { fill: none; stroke: var(--rasgos); stroke-width: 1; stroke-linecap: round; }
+#gata .bigotes { fill: none; stroke: rgba(245, 239, 230, 0.55); stroke-width: 0.7; stroke-linecap: round; }
+#gata .zzz path { fill: none; stroke: var(--crema); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+
+/* Movimiento: solo transform y opacity, y todo se pausa mientras pintas (clase .quieta). */
+#gata svg g, #gata svg path { transform-box: fill-box; }
+#gata-lomo { transform-origin: 100% 100%; }
+#gata-cuerpo { transform-origin: 50% 100%; animation: gata-respirar 4.6s ease-in-out infinite; }
+#gata-cabeza { transform-origin: 70% 100%; }
+#gata-oreja-d { transform-origin: 60% 100%; }
+#gata-oreja-i { transform-origin: 40% 100%; }
+#gata-cola-punta { transform-origin: 100% 50%; }
+#gata-cola { transform-origin: 100% 50%; }
+#gata-z1 { animation: gata-zzz 7s ease-in-out infinite; }
+#gata-z2 { animation: gata-zzz 7s ease-in-out 3.5s infinite; }
+#gata.quieta svg *, #gata.quieta svg { animation-play-state: paused !important; }
+
+@keyframes gata-respirar {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.012, calc(1 + var(--respira))); }
+}
+@keyframes gata-zzz {
+  0% { opacity: 0; transform: translate(0, 4px); }
+  25% { opacity: 0.8; }
+  70% { opacity: 0.5; }
+  100% { opacity: 0; transform: translate(5px, -9px); }
+}
+@keyframes gata-oreja {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(-16deg); }
+  30% { transform: rotate(5deg); }
+  45% { transform: rotate(-12deg); }
+  65% { transform: rotate(0); }
+}
+@keyframes gata-cola {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(14deg); }
+  45% { transform: rotate(-8deg); }
+  70% { transform: rotate(9deg); }
+}
+@keyframes gata-estirar-lomo {
+  0%, 100% { transform: scale(1, 1); }
+  25%, 70% { transform: scale(1.08, 0.95); }
+}
+@keyframes gata-estirar-cabeza {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  25%, 70% { transform: translate(-6px, 1px) rotate(-4deg); }
+}
+@keyframes gata-estirar-patas {
+  0%, 100% { transform: translateX(0); }
+  25%, 70% { transform: translateX(-8px); }
+}
+#gata.oreja #gata-oreja-d { animation: gata-oreja 0.9s ease-in-out; }
+#gata.cola #gata-cola-punta { animation: gata-cola 1.5s ease-in-out; }
+#gata.estira #gata-lomo { animation: gata-estirar-lomo 3.8s ease-in-out; }
+#gata.estira #gata-cabeza { animation: gata-estirar-cabeza 3.8s ease-in-out; }
+#gata.estira #gata-patas { animation: gata-estirar-patas 3.8s ease-in-out; }
+#gata.ronronea { --respira: 0.05; }
+
+@media (prefers-reduced-motion: reduce) {
+  #gata svg * { animation: none !important; }
+  #gata { transition: none; }
+}
+
+/* Ajustes de la gata: pelajes y ronroneo */
+#gata-ajustes { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+#gata-ajustes .etiqueta { font-size: 0.78rem; letter-spacing: 0.06em; color: rgba(245, 239, 230, 0.75); }
+#gata-ajustes .fila { display: flex; align-items: center; gap: 2px; }
+#gata-ajustes .separador { width: 1px; height: 26px; margin: 0 6px; background: rgba(245, 239, 230, 0.22); }
+#mesa .pelaje {
+  position: relative;
+  width: 38px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#mesa .pelaje::before { /* la muestra del pelaje */
+  content: '';
+  position: absolute;
+  left: 5px; top: 8px; width: 28px; height: 28px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(245, 239, 230, 0.4), inset 0 -3px 5px rgba(0, 0, 0, 0.22);
+  transition: box-shadow 0.25s ease;
+}
+#mesa .pelaje[aria-pressed='true']::before { box-shadow: 0 0 0 2.5px var(--terracota), 0 0 0 4.5px rgba(245, 239, 230, 0.55), inset 0 -3px 5px rgba(0, 0, 0, 0.22); }
+#mesa .pelaje:hover::before { box-shadow: 0 0 0 2px rgba(245, 239, 230, 0.8), inset 0 -3px 5px rgba(0, 0, 0, 0.22); }
+#mesa .pelaje[aria-pressed='true']:hover::before { box-shadow: 0 0 0 2.5px var(--terracota), 0 0 0 4.5px rgba(245, 239, 230, 0.55), inset 0 -3px 5px rgba(0, 0, 0, 0.22); }
+.pelaje[data-pelaje='calico']::before { background: conic-gradient(from 20deg, #f4eee2 0 30%, #d98a3d 0 55%, #f4eee2 0 70%, #2f2a27 0 88%, #f4eee2 0); }
+.pelaje[data-pelaje='tuxedo']::before { background: linear-gradient(160deg, #2f2b29 0 56%, #f5f0e6 56%); }
+.pelaje[data-pelaje='naranja']::before { background: repeating-linear-gradient(115deg, #dc8a3e 0 6px, #c4702a 6px 8px); }
+.pelaje[data-pelaje='gris']::before { background: repeating-linear-gradient(115deg, #8d939a 0 6px, #777d84 6px 8px); }
+.pelaje[data-pelaje='negra']::before { background: #38332f; }
+#ronroneo {
+  display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0;
+  border: 1.5px solid rgba(245, 239, 230, 0.2);
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+#ronroneo:hover { background: rgba(245, 239, 230, 0.08); }
+#ronroneo svg { width: 24px; height: 24px; fill: rgba(245, 239, 230, 0.16); stroke: var(--crema); stroke-width: 1.4; stroke-linejoin: round; }
+#ronroneo[aria-pressed='true'] { background: rgba(196, 122, 90, 0.28); border-color: var(--terracota); }
+#ronroneo[aria-pressed='true'] svg { fill: var(--terracota); }
+
+@media (max-width: 760px) and (orientation: portrait) {
+  #gata-ajustes { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+  #gata-ajustes .etiqueta { max-width: 3.2em; line-height: 1.2; }
+  #gata { left: calc(50% + 62px); width: 96px; }
+}
+@media (max-height: 460px) {
+  #gata { width: 84px; }
+  #gata-ajustes { flex-direction: row; align-items: center; gap: 6px; }
+}
