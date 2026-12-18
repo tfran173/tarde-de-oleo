@@ -42,6 +42,7 @@ Una etapa por conversación.
 | 6b | Rediseño: la mesa de trabajo sube desde abajo | ✅ Hecha |
 | 6c | Herramientas nuevas: pincel fino, pincel grande, borrador y secador | ✅ Hecha (en revisión, pull request abierto) |
 | 6d | v2: la gata dormilona | ✅ Hecha (en revisión, pull request abierto) |
+| 6e | Pulir detalles: la gata reacciona y pasea, deshacer a un toque, rueda menos sensible, historial que sobrevive | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -90,6 +91,11 @@ Pincel fino, pincel grande redondo, borrador y un difuminador con forma de secad
 **Pedido de Tomas:** "la gata dormilona, tal vez customizable (como calico, tuxedo, ect)".
 Una gata con dibujo propio duerme sobre un cojín junto a la pestaña de la mesa. Respira, mueve la oreja o la cola y se estira de vez en cuando. Se elige el pelaje en la mesa (calicó, esmoquin, naranja, gris, negra) y hay un ronroneo opcional.
 **Prueba:** cambiar de pelaje y recargar; encender el ronroneo, silenciar y bajar el volumen; pintar y ver que la gata se queda quieta.
+
+### 6e. Pulir detalles ✅
+**Pedido de Tomas:** que la gata reaccione. Un clic o toque la hace estirarse y volver a acostarse; de vez en cuando, tranquila, se levanta, camina por el borde de abajo y vuelve a su cojín a dormir. Se ve bien con los cinco pelajes.
+Además, los detalles que habían quedado pendientes: deshacer a un toque en el celular, rueda de la mesa menos sensible y que el historial de deshacer sobreviva al recargar.
+**Prueba:** tocar a la gata (no pinta ni abre la mesa); esperar su paseo o provocarlo en desarrollo con `__gata.pasear()`; en el celular, pintar y tocar la flechita de arriba a la izquierda; en PC, rozar la rueda (no abre) y dar una vuelta (abre); pintar varios trazos, recargar y deshacer.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -223,7 +229,7 @@ Prueba en Android y publicación en GitHub Pages.
 **Pendiente / a tener en cuenta**
 - No probado en un Android real (etapa 7): sobre todo el primer sonido con el botón, la descarga del PNG (Chrome de Android la manda a "Descargas") y el tamaño de las bolitas con el dedo de verdad.
 - Si se abre el cuadro en una pantalla más chica que donde se guardó, lo que queda fuera se recorta (pasa lo mismo al achicar la ventana). Si es más grande, queda pegado arriba a la izquierda.
-- El historial vive solo mientras la página está abierta: al recargar, el cuadro vuelve, pero no se puede deshacer lo anterior.
+- ~~El historial vive solo mientras la página está abierta~~ → resuelto en la etapa 6e: los últimos 10 pasos sobreviven a recargar.
 - Un guardado puede perderse si el sistema cierra el navegador sin avisar justo en los 2 segundos siguientes al último trazo.
 - Un toque con la espátula sobre el lienzo vacío (que no cambia nada) igual cuenta como un paso de deshacer.
 - Con la paleta en vertical ocupa más pantalla que antes (la ventaja es poder tocar bien los 10 colores); la pestaña "Paleta" la esconde.
@@ -245,8 +251,8 @@ Prueba en Android y publicación en GitHub Pages.
 
 **Pendiente / a tener en cuenta**
 - No probado en un Android real (etapa 7): sobre todo cómo se siente arrastrar la pestaña con el dedo y la altura de la mesa en tu pantalla.
-- En el celular, deshacer ya no está a un toque: hay que abrir la mesa. En PC siguen Ctrl+Z, Ctrl+Mayús+Z y Ctrl+S con la mesa cerrada.
-- En PC con rueda de mouse "libre" o panel táctil muy sensible, un roce suelto puede abrir la mesa; se vuelve a cerrar con otra vuelta hacia arriba o con Escape. Los números para ajustar están al principio de `src/mesa.js` (`DISTANCIA_RUEDA`, `PAUSA_RUEDA`).
+- ~~En el celular, deshacer ya no está a un toque~~ → resuelto en la etapa 6e (botoncito arriba a la izquierda). En PC siguen Ctrl+Z, Ctrl+Mayús+Z y Ctrl+S con la mesa cerrada.
+- ~~En PC con rueda libre o panel táctil muy sensible, un roce suelto puede abrir la mesa~~ → resuelto en la etapa 6e. Los números para ajustar están al principio de `src/mesa.js`.
 - Con la mesa a medio camino (mientras se arrastra) se ve un poco del lienzo recortado por la mesa: es normal, no se pierde nada.
 
 ## Registro de las herramientas nuevas (6c)
@@ -294,3 +300,43 @@ Prueba en Android y publicación en GitHub Pages.
 **Pendiente / a tener en cuenta**
 - No probado en un Android real (etapa 7): cómo suena el ronroneo en el parlante del celular (las frecuencias graves casi no salen en parlantes chicos) y cuánto tapa la gata la esquina de abajo.
 - Con la mesa cerrada la gata cubre una esquinita del lienzo abajo a la derecha (~100 x 70 px) mientras no pintas.
+
+## Registro de pulir detalles (6e)
+
+**Hecho**
+
+*La gata reacciona* (`src/gata.js`, `index.html`, `src/style.css`)
+- **Un clic o un toque sobre la gata** la hace estirarse (la misma animación de siempre, 3,8 s) y volver a acostarse. Solo recibe el toque su dibujo (cuerpo, patas, cola, orejas y cojín), no el cuadro transparente que lo rodea: el resto del lienzo, incluso la esquina vacía junto a ella, sigue pintando igual. Un toque sobre la gata no pinta, no abre la mesa y no crea un paso de deshacer. Un trazo que empieza en el lienzo y pasa por encima de ella sigue pintando. Mientras pintas (clase `quieta`) o mientras ella pasea, el dedo la atraviesa.
+- **Paseo por el borde de abajo.** Muy de vez en cuando se levanta (la dormida se desvanece y el cojín queda vacío), camina hacia un lado de la pantalla (elige el lado donde hay más sitio), se queda parada un momento, da la vuelta y vuelve a su cojín, donde se echa. Dura unos 15 a 25 segundos según el ancho de la pantalla. Dibujo propio: gata de lado con patas que se mueven por pares, cola que se mece, cabeza con ojos abiertos (amarillos, para que se vean también en la gata negra y en la esmoquin) y una sombrita en el suelo. Es un elemento aparte (`#paseo`) pegado al borde de abajo; solo existe (`display: none` el resto del tiempo) mientras pasea y se mueve solo con `transform`.
+- **Cuándo pasea:** el primero entre 50 y 110 segundos después de abrir la app, y después uno cada 150 a 330 segundos. Solo si no estás pintando ni pintaste en los últimos 6 segundos, la mesa está cerrada del todo, la bienvenida cerrada, la pestaña a la vista y no hay `prefers-reduced-motion`. Si no es buen momento, vuelve a mirar cada 7 segundos sin molestar.
+- **Si empiezas a pintar en pleno paseo**, se queda quieta (animaciones en pausa) y se aclara al 30 %, como la dormida; al soltar sigue por donde iba. Si abres la mesa o cambias el tamaño de la ventana, el paseo se cancela y la gata vuelve a dormir en su cojín. El paseo no recibe toques.
+- **Todos los pelajes:** la dormida y la que pasea comparten las mismas variables CSS (`.gata-pelo`), así que calicó, esmoquin, naranja, gris y negra se ven igual en las dos y el cambio de pelaje vale para ambas. Revisado con los cinco sobre el lienzo y sobre el borde oscuro.
+
+*Deshacer a un toque en el celular* (`#atajos`)
+- Dos botoncitos redondos de 46 px arriba a la izquierda (deshacer y rehacer), **solo en pantallas táctiles** (`pointer: coarse`); en PC no aparecen. Cada uno aparece solo cuando sirve: el de deshacer si hay algo que deshacer y el de rehacer después de deshacer. Mientras pintas se aclaran al 25 % y el dedo los atraviesa; con la mesa abierta se esconden (ya están los de la mesa). Siguen mostrando el aviso "Deshecho" / "Rehecho".
+
+*Rueda de la mesa menos sensible* (`src/mesa.js`)
+- Antes un roce de 30 px ya abría la mesa. Ahora hay que recorrer un cuarto de la mesa (90 px de rueda; un "clic" de rueda son ~100 px) para abrir o cerrar; menos que eso, vuelve a donde estaba. Se recorre más despacio (360 px para la mesa entera, antes 240), un hormigueo de menos de 4 px no cuenta y lo que sigue girando solo después del gesto (inercia del panel táctil) se ignora 350 ms si va en el mismo sentido. Los números están al principio de `src/mesa.js` (`DISTANCIA_RUEDA`, `UMBRAL_RUEDA`, `RUIDO_RUEDA`, `ENFRIAR_RUEDA`).
+- Medido en Chrome con la rueda real: roce de 30 px, dos roces de 40 px y 20 hormigueos de 2 px ya no abren (antes abrían); un clic de rueda de 100 o 120 px, y un deslizamiento de panel táctil, abren y cierran igual.
+
+*El historial de deshacer sobrevive al recargar* (`src/pintura.js`, `src/guardado.js`)
+- Se guardan los **últimos 10 pasos**. Para no hacer pesada la app, **no se copia el cuadro entero por paso**: cada paso recuerda qué rectángulo cambió su trazo (se suma al marcar la zona de luz, sin costo extra) y solo se guarda ese rectángulo con lo que había antes, comprimido con gzip. Un paso ya guardado no se vuelve a leer ni a comprimir (caché por id). Lienzo nuevo es la excepción: cambia todo, así que su paso guarda el cuadro entero (unos 0,5 a 0,8 MB).
+- Se guarda junto con el cuadro, en el mismo registro de IndexedDB, así que siempre cuadran. Al recuperar, se parte del cuadro guardado y se va "pegando" hacia atrás el rectángulo de cada paso.
+- Si cambió el tamaño de la ventana, los pasos de antes del cambio no se guardan (sus coordenadas ya no valen); los de después, sí. Si al volver la pantalla tiene otro tamaño, el cuadro vuelve pero sin historial. Rehacer no se guarda: tras recargar solo se puede deshacer.
+- Medido (Chrome, GPU por software, 10 trazos del pincel grande de lado a lado, el peor caso): el guardado normal tarda ~80 ms (PC) y ~110 ms (celular emulado) y ahora suma ~25 ms por trazo nuevo (leer su rectángulo y comprimirlo); con los pasos ya en caché, ~4 ms más. Los 10 pasos pesan ~2,5 MB (unos 250 KB por trazo ancho; un trazo corto, menos de 1 KB a 100 KB). Recuperarlos al abrir: 10 a 30 ms.
+
+**Probado** (Chrome headless con Playwright, PC 1280 x 800 con mouse y Pixel 7 emulado con toque)
+- Tocar a la gata: se estira, no pinta, no abre la mesa, no deja paso de deshacer; también con la mesa abierta (sin cerrarla). La esquina vacía de su cuadro deja pasar el toque al lienzo.
+- Paseo completo (a 6 veces la velocidad): pasa por todas las fases, se aleja y vuelve a su cojín, la dormida reaparece y el paseo se oculta. Pintando se detiene y queda al 30 %; al soltar sigue. Abrir la mesa lo cancela. Con reloj simulado: no sale con la mesa abierta, no sale pintando, espera 6 s después de soltar, sale sola cuando está tranquilo y el siguiente llega a más de 150 s.
+- Historial: 10 trazos con las 7 herramientas (más lienzo nuevo), recargar y deshacer 10 veces: cada paso devuelve el cuadro **idéntico** (color byte a byte) en PC y en celular; rehacer también. Recargar dos veces seguidas con trazos nuevos en el medio, deshacer y rehacer antes de guardar, recargar tras redimensionar y recargar con otro tamaño de pantalla: todo correcto.
+- Deshacer a un toque en el celular: aparece al pintar, un toque deshace, aparece rehacer, se aparta al pintar y con la mesa abierta, mide 46 px, en PC no se ve.
+- Fluidez al pintar con la CPU frenada 4x (como un celular de gama media), 120 puntos de trazo con redondo, grande y espátula: mediana de 16,7 ms por cuadro y p95 de 33 ms, igual que antes de los cambios (medido lado a lado con la versión anterior, varias veces, en PC y en celular emulado; algún trazo suelto llega a 50 ms en las dos versiones).
+- Consola sin errores ni avisos (salvo el aviso de rendimiento de Chrome por leer píxeles, que ya existía).
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7): cómo se siente el toque a la gata con el dedo de verdad, el paseo en un celular de gama media y la posición del botoncito de deshacer según el borde de la pantalla.
+- Las pruebas de tiempos del guardado se hicieron con la GPU por software; en un celular real las lecturas de la GPU pueden tardar distinto.
+- La altura del cuadro puede cambiar unas milésimas al recargar (el guardado redondea decimales de 16 bits, como antes); el color vuelve idéntico. No se nota a simple vista.
+- Para probar el paseo sin esperar, en desarrollo (`npm run dev`) se puede escribir `__gata.pasear()` en la consola del navegador (o `__gata.pasear({ escala: 4 })` para verlo cuatro veces más rápido).
+- Los números del paseo (cuándo sale, velocidad, distancia) están en `PASEO` al principio de `src/gata.js`.
+- Cuando la gata pasea cubre una franja de ~85 px del lienzo abajo por unos 20 segundos, pero no recibe toques y se pone casi transparente si pintas. Con "reducir movimiento" activado en el sistema no pasea.

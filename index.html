@@ -13,6 +13,16 @@
       <p id="pista">Baja con la rueda del mouse: ahí están la paleta y los pinceles</p>
       <p id="toast" aria-hidden="true"></p>
 
+      <!-- Deshacer a un toque (solo en pantallas táctiles): dos botoncitos arriba a la izquierda que aparecen cuando sirven. -->
+      <div id="atajos" role="group" aria-label="Deshacer y rehacer">
+        <button type="button" id="deshacer-rapido" title="Deshacer" aria-label="Deshacer" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 L4.5 11.5 L9 16" /><path d="M5 11.5 H14 C17.6 11.5 19.5 13.6 19.5 16.5 C19.5 17.6 19.2 18.6 18.8 19.4" /></svg>
+        </button>
+        <button type="button" id="rehacer-rapido" title="Rehacer" aria-label="Rehacer" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7 L19.5 11.5 L15 16" /><path d="M19 11.5 H10 C6.4 11.5 4.5 13.6 4.5 16.5 C4.5 17.6 4.8 18.6 5.2 19.4" /></svg>
+        </button>
+      </div>
+
       <!-- Mesa de trabajo: sube desde abajo con la rueda (PC) o con la pestaña (celular). El lienzo queda limpio arriba. -->
       <aside id="mesa" aria-label="Mesa de trabajo">
         <button type="button" id="pestana" aria-expanded="false" aria-controls="mesa-interior" aria-label="Abrir la mesa de trabajo" title="Abrir la mesa de trabajo (en PC, baja con la rueda)">
@@ -23,7 +33,7 @@
 
         <!-- La gata dormilona: duerme sobre su cojín, junto a la pestaña, y sube y baja con la mesa. Dibujo propio.
              Los colores salen de variables CSS (ver "Gata" en style.css): el pelaje cambia con data-pelaje. -->
-        <div id="gata" data-pelaje="calico" aria-hidden="true">
+        <div id="gata" class="gata-pelo" data-pelaje="calico" aria-hidden="true">
           <svg viewBox="0 0 140 100" focusable="false">
             <defs>
               <linearGradient id="gata-volumen" x1="0" x2="0" y1="0" y2="1">
@@ -42,6 +52,7 @@
             <path class="cojin" d="M4 88 C4 83 18 81 70 81 C122 81 136 83 136 88 C136 95 122 98 70 98 C18 98 4 95 4 88 Z" fill="url(#gata-cojin)" />
             <path class="cojin-hilo" d="M12 89 C30 92 110 92 128 89" />
 
+            <g id="gata-dormida">
             <g transform="translate(0 6)">
               <!-- Cola: el tramo de atrás no se mueve; la punta se agita de vez en cuando -->
               <g id="gata-cola">
@@ -105,6 +116,7 @@
             <g class="zzz">
               <path id="gata-z1" d="M24 30 H31 L24 38 H31" />
               <path id="gata-z2" d="M36 20 H41 L36 26 H41" />
+            </g>
             </g>
           </svg>
         </div>
@@ -280,6 +292,93 @@
           <p id="aviso" class="solo-lectores" role="status" aria-live="polite"></p>
         </div>
       </aside>
+
+      <!-- La gata que pasea: de vez en cuando se levanta de su cojín, camina por el borde de abajo y vuelve a dormir.
+           Mismo pelaje que la dormida (variables CSS). No recibe toques y casi no se ve mientras pintas. -->
+      <div id="paseo" class="gata-pelo" data-pelaje="calico" aria-hidden="true">
+        <div id="paseo-giro">
+          <svg viewBox="0 0 150 100" focusable="false">
+            <defs>
+              <linearGradient id="paseo-volumen" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stop-color="#fff" stop-opacity="0.2" />
+                <stop offset="0.45" stop-color="#fff" stop-opacity="0" />
+                <stop offset="1" stop-color="#000" stop-opacity="0.26" />
+              </linearGradient>
+              <clipPath id="paseo-recorte-cuerpo"><path d="M38 57 C38 41 56 35 84 35 C112 35 129 43 129 57 C129 69 116 73 88 73 C58 73 38 71 38 57 Z" /></clipPath>
+              <clipPath id="paseo-recorte-cabeza"><path d="M14 68 C12 54 22 46 36 46 C50 46 60 54 58 68 C57 78 48 82 36 82 C24 82 15 78 14 68 Z" /></clipPath>
+            </defs>
+            <ellipse class="paseo-sombra" cx="82" cy="94" rx="52" ry="3.4" />
+
+            <g id="paseo-cuerpo">
+              <!-- Patas de más lejos (más oscuras) -->
+              <g class="pierna lejana pierna-b" id="paseo-pata-1">
+                <path class="pata contorno" d="M50 62 H60 L59 86 C59 91 56 93 52 93 H46 C44 93 46 89 48 87 Z" />
+              </g>
+              <g class="pierna lejana pierna-a" id="paseo-pata-2">
+                <path class="pata contorno" d="M108 62 H118 L117 86 C117 91 114 93 110 93 H104 C102 93 104 89 106 87 Z" />
+              </g>
+
+              <!-- Cola: sube y se mece. La punta es el mismo trazo, solo el último tramo -->
+              <g id="paseo-cola">
+                <path class="cola" pathLength="100" d="M126 54 C142 52 147 36 139 23" />
+                <path class="cola punta" pathLength="100" style="stroke-dasharray: 38 62; stroke-dashoffset: -62" d="M126 54 C142 52 147 36 139 23" />
+              </g>
+
+              <!-- Cuerpo -->
+              <path class="piel contorno" d="M38 57 C38 41 56 35 84 35 C112 35 129 43 129 57 C129 69 116 73 88 73 C58 73 38 71 38 57 Z" />
+              <g clip-path="url(#paseo-recorte-cuerpo)">
+                <path class="mancha-1" d="M52 32 C76 26 104 30 118 40 C112 54 88 52 70 47 C58 43 50 38 52 32 Z" />
+                <path class="mancha-2" d="M104 38 C124 36 134 52 132 68 C120 74 106 66 104 38 Z" />
+                <path class="blanco" d="M34 76 C34 64 42 58 52 58 C58 64 62 72 66 76 Z" />
+                <g class="rayas">
+                  <path d="M62 34 C65 43 65 51 62 59 M76 33 C80 42 80 51 76 60 M90 33 C95 42 95 51 92 60 M104 36 C109 44 109 52 106 61" />
+                </g>
+                <path d="M34 30 H134 V76 H34 Z" fill="url(#paseo-volumen)" />
+              </g>
+              <path class="pliegue" d="M96 54 C110 52 120 58 118 68" />
+
+              <!-- Patas de más cerca -->
+              <g class="pierna pierna-a" id="paseo-pata-3">
+                <path class="pata contorno" d="M42 62 H52 L51 86 C51 91 48 93 44 93 H38 C36 93 38 89 40 87 Z" />
+              </g>
+              <g class="pierna pierna-b" id="paseo-pata-4">
+                <path class="pata contorno" d="M100 62 H110 L109 86 C109 91 106 93 102 93 H96 C94 93 96 89 98 87 Z" />
+              </g>
+
+              <!-- Cabeza: despierta, con los ojos abiertos -->
+              <g id="paseo-cabeza" transform="translate(-4 -19)">
+                <g>
+                  <path class="oreja-a contorno" d="M16 58 L17 37 L31 48 Z" />
+                  <path class="oreja-dentro" d="M19.5 54 L20 42.5 L27.5 48.6 Z" />
+                </g>
+                <g>
+                  <path class="oreja-b contorno" d="M42 47 L54 37 L58 58 Z" />
+                  <path class="oreja-dentro" d="M46 48.5 L53 42 L55 53 Z" />
+                </g>
+                <path class="piel contorno" d="M14 68 C12 54 22 46 36 46 C50 46 60 54 58 68 C57 78 48 82 36 82 C24 82 15 78 14 68 Z" />
+                <g clip-path="url(#paseo-recorte-cabeza)">
+                  <path class="mancha-1" d="M10 44 L33 44 C30 52 26 60 18 63 C12 62 8 52 10 44 Z" />
+                  <path class="mancha-2" d="M42 44 L62 44 L62 62 C54 62 48 56 42 44 Z" />
+                  <path class="hocico" d="M24 74 C26 66 32 64 37 64 C42 64 48 66 50 74 C50 80 44 84 37 84 C30 84 24 80 24 74 Z" />
+                  <g class="rayas"><path d="M30 47 L31 53 M36 46 L36 53 M42 47 L41 53" /></g>
+                  <path d="M10 44 H62 V84 H10 Z" fill="url(#paseo-volumen)" />
+                </g>
+                <g class="ojos">
+                  <ellipse class="iris" cx="27.5" cy="63.4" rx="4" ry="4.4" />
+                  <ellipse class="iris" cx="46.5" cy="63.4" rx="4" ry="4.4" />
+                  <ellipse class="pupila" cx="27.5" cy="63.4" rx="1.3" ry="3.4" />
+                  <ellipse class="pupila" cx="46.5" cy="63.4" rx="1.3" ry="3.4" />
+                  <circle class="brillo" cx="28.9" cy="61.6" r="1" />
+                  <circle class="brillo" cx="47.9" cy="61.6" r="1" />
+                </g>
+                <path class="nariz" d="M34.2 69 L39.8 69 L37 72.4 Z" />
+                <path class="boca" d="M37 72.4 L37 74 M37 74 Q34.4 76.2 32.2 74.6 M37 74 Q39.6 76.2 41.8 74.6" />
+                <path class="bigotes" d="M26 73 L15 71.5 M26 75 L16 77 M48 73 L59 71.5 M48 75 L58 77" />
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
 
       <!-- Bienvenida: el botón también despierta el audio (en Android el primer toque tiene que venir de un clic) -->
       <div id="bienvenida" role="dialog" aria-modal="true" aria-labelledby="bienvenida-titulo" aria-describedby="bienvenida-texto">
