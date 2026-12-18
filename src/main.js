@@ -129,7 +129,7 @@ function conectarGrupo(selector, atributo, inicial, alElegir) {
   return elegir;
 }
 
-const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'borrador', 'secador', 'cuentagotas'];
+const PINCELES = ['fino', 'redondo', 'plano', 'grande', 'espatula', 'esponja', 'spray', 'borrador', 'secador', 'cuentagotas'];
 const AYUDAS = ['apagado', 'suave', 'fuerte'];
 const PELAJES = ['calico', 'tuxedo', 'naranja', 'gris', 'negra'];
 const NOMBRES_PELAJE = { calico: 'calicó', tuxedo: 'esmoquin', naranja: 'naranja', gris: 'gris', negra: 'negra' };

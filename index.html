@@ -201,6 +201,40 @@
               </svg>
               <span class="rotulo">Espátula</span>
             </button>
+            <button type="button" class="pincel" data-pincel="esponja" aria-pressed="false" aria-label="Esponja: toca el lienzo con un patrón poroso para dar textura">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M12 14 C14 8 20 5 25 7 C30 4 36 8 37 14 C41 18 40 25 38 30 C41 36 39 44 36 49 C37 55 31 60 26 59 C22 63 15 62 12 57 C7 56 5 49 7 44 C3 38 6 31 8 27 C5 21 8 16 12 14 Z" fill="url(#g-esponja)" class="esponja-cuerpo" />
+                <path d="M7.6 33 C5 38 7 44 7 44 C5 49 7 56 12 57 C15 62 22 63 26 59 C31 60 37 55 36 49 C39 44 41 36 38 30 C32 33 14 32 7.6 33 Z" class="tinta" />
+                <ellipse cx="17" cy="16" rx="2.6" ry="2" class="poro" /><ellipse cx="28" cy="13" rx="2" ry="1.7" class="poro" />
+                <ellipse cx="23" cy="24" rx="3.2" ry="2.4" class="poro" /><ellipse cx="12" cy="30" rx="2.2" ry="2.8" class="poro" />
+                <ellipse cx="32" cy="27" rx="2.4" ry="2" class="poro" /><ellipse cx="20" cy="38" rx="2.8" ry="2.1" class="poro" />
+                <ellipse cx="30" cy="42" rx="2.1" ry="2.6" class="poro" /><ellipse cx="14" cy="47" rx="2.4" ry="2" class="poro" />
+                <ellipse cx="23" cy="52" rx="2" ry="1.6" class="poro" /><ellipse cx="33" cy="52" rx="1.6" ry="1.4" class="poro" />
+                <path d="M14 60 L30 60 L29 84 L15 84 Z" fill="url(#g-metal)" />
+                <path d="M14.6 67 L29.4 67 M15 72 L29 72" class="surco" />
+                <path d="M15 84 C13.5 104 12.5 120 14.4 140 C15.4 152 18.4 162 22 164 C25.6 162 28.6 152 29.6 140 C31.5 120 30.5 104 29 84 Z" fill="url(#g-madera)" />
+                <path d="M14.4 148 C16 156 19 162 22 164 C25 162 28 156 29.6 148 C26 151 18 151 14.4 148 Z" class="punta-mango" />
+                <path d="M17.6 90 C16.4 108 16 124 17.4 140" class="brillo" />
+              </svg>
+              <span class="rotulo">Esponja</span>
+            </button>
+            <button type="button" class="pincel" data-pincel="spray" aria-pressed="false" aria-label="Spray: mientras lo mantienes apretado sale una nubecita suave de color">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <circle cx="22" cy="5" r="1.9" class="gotas-spray" /><circle cx="15.5" cy="9" r="1.5" class="gotas-spray" /><circle cx="28.6" cy="9.4" r="1.5" class="gotas-spray" />
+                <circle cx="22" cy="12" r="1.2" class="gotas-spray" /><circle cx="11" cy="14.5" r="1.1" class="gotas-spray" /><circle cx="33" cy="14.8" r="1.1" class="gotas-spray" />
+                <circle cx="18" cy="2.2" r="1" class="gotas-spray" /><circle cx="26.4" cy="2.6" r="0.9" class="gotas-spray" />
+                <path d="M19.4 18 L24.6 18 L24.6 28 L19.4 28 Z" fill="url(#g-metal)" class="boquilla" />
+                <path d="M16 28 L28 28 C28 31 27 33 26 34 L18 34 C17 33 16 31 16 28 Z" fill="url(#g-metal)" class="boquilla" />
+                <path d="M12 38 C12 35.5 14 34 16 34 L28 34 C30 34 32 35.5 32 38 L32 54 L12 54 Z" fill="url(#g-secador)" class="cuerpo-sec" />
+                <path d="M15.5 38 L15.5 52" class="brillo" />
+                <path d="M11 54 L33 54 L33 150 L11 150 Z" fill="url(#g-acero)" class="lata" />
+                <rect x="11" y="68" width="22" height="48" class="etiqueta-spray" />
+                <rect x="11" y="68" width="22" height="48" class="tinta" />
+                <path d="M11 74 L33 74 M11 110 L33 110" class="surco" />
+                <path d="M15 58 L15 148" class="brillo" />
+              </svg>
+              <span class="rotulo">Spray</span>
+            </button>
             <button type="button" class="pincel" data-pincel="borrador" aria-pressed="false" aria-label="Borrador">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path d="M11 22 C11 7 33 7 33 22 L33 56 L11 56 Z" fill="url(#g-goma)" class="goma" />
@@ -455,6 +489,10 @@
           <linearGradient id="g-vidrio" x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stop-color="#F5EFE6" stop-opacity="0.5" /><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.85" />
             <stop offset="1" stop-color="#C9C6BF" stop-opacity="0.55" />
+          </linearGradient>
+          <linearGradient id="g-esponja" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#F0D98A" /><stop offset="0.5" stop-color="#E2BE63" />
+            <stop offset="1" stop-color="#C79B3F" />
           </linearGradient>
           <linearGradient id="g-acero" x1="0" x2="1" y1="0" y2="1">
             <stop offset="0" stop-color="#F7F6F3" /><stop offset="0.5" stop-color="#C9C6BF" />

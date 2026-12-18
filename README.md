@@ -3,7 +3,7 @@
 Una app web para pintar al óleo sin apuro. Funciona en PC y en Android con Chrome, sin instalar nada.
 Hecha para mí y mis amigos. El plan completo está en [PLAN.md](PLAN.md).
 
-> Estado: **Etapa 6 de 7 + rediseño + pulido + capas** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, capas, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, espátula de pintura gruesa, borrador, un secador que mezcla colores y suaviza el relieve, y un gotero que toma colores del lienzo), hasta 5 capas, sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
+> Estado: **Etapa 6 de 7 + rediseño + pulido + capas + spray y esponja** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, capas, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, espátula de pintura gruesa, esponja que da textura, spray de nubes suaves, borrador, un secador que mezcla colores y suaviza el relieve, y un gotero que toma colores del lienzo), hasta 5 capas, sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
 
 ## Cómo abrirla en tu PC
 
@@ -28,6 +28,12 @@ Abre en Chrome la dirección que aparece en la terminal (normalmente http://loca
 
 - **Espátula:** deja una capa gruesa y plana de pintura, con rebordes a los costados, como un cuchillo de pintor. Usa el color cargado y tiene un sonido suave propio.
 - **Gotero:** toca (o arrastra) sobre el lienzo para cargar el pincel con ese color. Al soltar vuelve a la herramienta de antes.
+
+## Spray y esponja
+
+- **Spray:** mantén apretado y sale una nubecita de color suave, sin bordes, que se va acumulando (aunque no muevas la mano). Sirve para el halo de la luna, el brillo bajito de una estrella (en un par de segundos) o nubes lejanas. Casi no deja relieve, no gasta la pintura del pincel y **mezcla con lo que ya hay** como pintura de verdad (amarillo sobre azul da verde). Si lo pasas rápido deja poco; si lo dejas quieto, se acumula. Tiene un siseo suave.
+- **Esponja:** toca el lienzo (o arrástrala) y deja un patrón poroso e irregular del color elegido, con relieve. Cada toque es distinto, así que no se ve repetido: va bien para pasto, follaje o detalles rápidos. Con menos pintura, deja más agujeros.
+- Las dos están en la bandeja de la mesa, junto a las demás, y funcionan con capas, deshacer y rehacer, el guardado automático y Guardar PNG. En la zona de mezcla de la paleta actúan como un pincel.
 
 ## La gata
 
@@ -56,6 +62,9 @@ node pruebas/secador-borde.mjs      # el secador no oscurece la orilla de la pin
 node pruebas/capas.mjs              # capas: ver, ocultar, ordenar, deshacer, guardar y recargar
 node pruebas/capas.mjs --movil      # lo mismo en un celular emulado
 node pruebas/espatula-gotero.mjs    # la espátula (gruesa y plana) y el gotero
+node pruebas/spray-esponja.mjs      # el spray (nube que se acumula y mezcla) y la esponja (porosa, con relieve)
+node pruebas/spray-esponja.mjs --movil
+node pruebas/fluidez.mjs            # mide la fluidez al pintar con la CPU frenada (PC; también con --movil)
 ```
 
 Si la app no está en `http://127.0.0.1:5173/tarde-de-oleo/`, indica la dirección con `PRUEBA_URL`.

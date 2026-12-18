@@ -1,5 +1,5 @@
 // Motor de pintura WebGL 2: capas de pintura (cada una con su color y su altura) + tela de lino + herramientas
-// (pinceles fino, redondo, plano y grande, espátula, borrador, secador y cuentagotas).
+// (pinceles fino, redondo, plano y grande, espátula, esponja, spray, borrador, secador y cuentagotas).
 //
 // Capas: se pinta siempre en UNA capa (la activa). Las demás se guardan como texturas aparte. Para verlas juntas se
 // "componen" (de abajo hacia arriba, color y altura con la misma mezcla "encima" que usa el pincel) en una textura que
@@ -7,6 +7,8 @@
 // visible la luz lee esa capa directamente: no hay ningún paso extra.
 
 import { FS_SECADOR } from './secador.js';
+import { FS_SPRAY } from './spray.js';
+import { curvaKS, linealDeKS, sRGBaLineal } from './espectro.js';
 
 const VS_PINCEL = `#version 300 es
 // Cada "estampa" es un rectángulo (que puede estar girado) con: x, y (píxeles), tamaño (el lado largo),
@@ -57,13 +59,23 @@ layout(location = 0) out vec4 salidaColor;   // alfa premultiplicado
 layout(location = 1) out vec4 salidaAltura;  // r = altura * alfa
 
 float azar(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+float azar2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Ruido suave (valor interpolado): lo usa la esponja para sus poros.
+float ruidoV(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(azar2(i), azar2(i + vec2(1.0, 0.0)), f.x),
+             mix(azar2(i + vec2(0.0, 1.0)), azar2(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 
 void main() {
   vec2 dir = vTrazo.xy;
   float carga = vTrazo.z;
   float semilla = vTrazo.w;
-  float espatula = step(1.5, vForma.w);   // 2 = la hoja de la espátula
-  float plano = min(vForma.w, 1.0);
+  // Tipo de huella (vForma.w): 0 redondo, 1 plano, 2 hoja de la espátula, 3 esponja. (El spray no usa estampas: ver spray.js.)
+  float espatula = step(1.5, vForma.w) * step(vForma.w, 2.5);
+  float esponja = step(2.5, vForma.w);
+  float plano = min(vForma.w, 1.0) * (1.0 - esponja);
 
   // Forma: círculo (redondo) o rectángulo de esquinas suaves (plano y espátula).
   vec2 q = abs(vUv);
@@ -90,6 +102,31 @@ void main() {
     if (ab <= 0.0) discard;
     salidaColor = vec4(0.0, 0.0, 0.0, ab);
     salidaAltura = vec4(0.0, 0.0, 0.0, ab);
+    return;
+  }
+
+  // Esponja: un parche de contorno irregular con poros (agujeros) de varios tamaños. Cada toque trae su propia semilla,
+  // giro, tamaño y reparto de poros, así no se repite. Con menos pintura en la esponja hay más agujeros. Donde hay
+  // pintura queda grueso (con lomos entre los poros); en los poros se asoma la tela.
+  if (esponja > 0.5) {
+    float rad = length(vUv);
+    vec2 sentido = rad > 0.0001 ? vUv / rad : vec2(1.0, 0.0);
+    float limite = 0.80 + 0.30 * (ruidoV(sentido * 1.6 + semilla * 3.1) - 0.5) * 2.0 + 0.10 * (ruidoV(sentido * 4.3 + semilla * 1.7) - 0.5);
+    float forma = 1.0 - smoothstep(limite - 0.10, limite, rad);
+    if (forma <= 0.0) discard;
+    float escala = vCerdas.x;                         // cuántos poros grandes caben a lo ancho
+    vec2 q2 = vUv * escala + vec2(semilla * 5.7, semilla * 2.3);
+    float campo = 0.50 * ruidoV(q2) + 0.30 * ruidoV(q2 * 2.3 + 11.0) + 0.20 * ruidoV(q2 * 5.1 + 23.0);
+    float umbral = 0.43 + 0.17 * (1.0 - carga) + 0.05 * (azar(semilla) - 0.5);
+    float cuerpo = smoothstep(umbral - 0.025, umbral + 0.025, campo);
+    float ae = vOpacidad * forma * cuerpo;
+    if (ae <= 0.02) discard;
+    float lomos = smoothstep(umbral, umbral + 0.22, campo);   // más alto lejos de los poros
+    float he = clamp((0.34 + 0.42 * lomos) * (0.88 + 0.12 * ruidoV(q2 * 9.0)), 0.0, 1.0);
+    he *= 0.75 + 0.25 * carga;
+    vec3 ce = vColor * (0.95 + 0.10 * ruidoV(q2 * 7.0 + 5.0));
+    salidaColor = vec4(ce * ae, ae);
+    salidaAltura = vec4(he * ae, 0.0, 0.0, ae);
     return;
   }
 
@@ -322,7 +359,7 @@ function uniformes(gl, prog, nombres) {
 const MARGEN_LUZ = 10;
 
 // Los tres pinceles. Todos los tamaños son píxeles CSS (con mouse o dedo, presión = 1).
-//  forma:    'redondo' | 'plano' | 'espatula'
+//  forma:    'redondo' | 'plano' | 'espatula' | 'esponja' | 'spray'
 //  aspecto:  alto / largo de la huella (1 = círculo)
 //  angulo:   giro fijo de la huella en radianes (solo el plano lo usa; el redondo es simétrico)
 //  vida:     cuántos píxeles de trazo gasta la mayor parte de la carga (más grande = dura más)
@@ -333,6 +370,10 @@ const MARGEN_LUZ = 10;
 //  surco:    cuánto relieve dejan las cerdas (1 normal; menos = pintura más pareja)
 //  paso:     cada cuántos tamaños de pincel se pone una estampa (0.12 = 12 %)
 //  sinCarga: no lleva pintura propia (borrador, secador): no gasta la carga ni usa el color
+//  esponja:  poros = cuántos poros grandes caben a lo ancho de la huella (cada toque lo varía un poco); `paso` es grande
+//            (un toque cada 0,7 de su tamaño) y cada toque gira y cambia de tamaño al azar
+//  spray:    flujo = cuánta pintura sale en el centro por cada cuadro de 1/60 s; mientras se mantiene apretado sale
+//            sin parar (aunque la mano esté quieta) y no gasta la carga del pincel; relieve casi nulo
 //  borrador: fuerza = cuánta pintura quita cada estampa en el centro (0..1)
 //  secador:  soplo = qué tan lejos mira cada píxel (px CSS), fuerza = cuánto se acerca al promedio en cada pasada,
 //            relieve = cuánto más fuerte se alisa la altura que el color
@@ -342,6 +383,8 @@ export const PINCELES = {
   plano: { nombre: 'Plano', forma: 'plano', tamano: 52, aspecto: 0.3, angulo: -0.62, vida: 650, giro: 0.8, cadaCerda: 2.6, nitidez: 0.88 },
   grande: { nombre: 'Grande', forma: 'redondo', tamano: 130, aspecto: 1, angulo: 0, vida: 4200, giro: 0.8, cadaCerda: 5, nitidez: 0.84, surco: 0.55, paso: 0.08 },
   espatula: { nombre: 'Espátula', forma: 'espatula', tamano: 76, aspecto: 0.2, angulo: 0, vida: 3200, giro: 0.45, cadaCerda: 3, nitidez: 0.93, paso: 0.1 },
+  esponja: { nombre: 'Esponja', forma: 'esponja', tamano: 58, aspecto: 1, angulo: 0, vida: 1500, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.7, poros: 5.2 },
+  spray: { nombre: 'Spray', forma: 'spray', tamano: 110, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.5, paso: 0.14, flujo: 0.055, sinGasto: true },
   borrador: { nombre: 'Borrador', forma: 'borrador', tamano: 46, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.55, fuerza: 0.5, sinCarga: true },
   secador: { nombre: 'Secador', forma: 'secador', tamano: 100, aspecto: 1, angulo: 0, vida: 1, giro: 0.8, cadaCerda: 4, nitidez: 0.9, paso: 0.09, soplo: 18, fuerza: 0.55, relieve: 1.6, sinCarga: true },
 };
@@ -364,6 +407,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   const progLuz = programa(gl, VS_PANTALLA, FS_LUZ);
   const progCopia = programa(gl, VS_PANTALLA, FS_COPIA);
   const progSecador = programa(gl, VS_ZONA, FS_SECADOR);
+  const progSpray = programa(gl, VS_ZONA, FS_SPRAY);
   const uPincel = uniformes(gl, progPincel, ['uRes', 'uBorrar']);
   const uCapas = uniformes(gl, progCapas, ['uC0', 'uC1', 'uC2', 'uC3', 'uC4', 'uH0', 'uH1', 'uH2', 'uH3', 'uH4', 'uN']);
   gl.useProgram(progCapas);
@@ -373,6 +417,8 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   }
   const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr']);
   const uCopia = uniformes(gl, progCopia, ['uOrigen', 'uOrigenAltura', 'uResNueva', 'uResVieja']);
+  const uSpray = uniformes(gl, progSpray, ['uRes', 'uP0', 'uP1', 'uRadio', 'uAlfa', 'uN', 'uRgb', 'uCorrS', 'uSemilla', 'uColor', 'uAltura', 'uCentro', 'uEje', 'uMedida']);
+  uSpray.uKsS = gl.getUniformLocation(progSpray, 'uKsS');
   const uSecador = uniformes(gl, progSecador, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uRadio', 'uFuerza', 'uRelieve', 'uGiro']);
 
   // Geometría del pincel: un cuadrado instanciado.
@@ -718,24 +764,39 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     tandaBorra = borra;
     // La hoja de la espátula va cruzada al avance: su largo es perpendicular a la dirección del trazo.
     const espatula = c.forma === 'espatula';
-    const giro = c.forma === 'plano' ? c.angulo : 0;
+    const esponja = c.forma === 'esponja';
+    let giro = c.forma === 'plano' ? c.angulo : 0;
+    let tamEstampa = tam;
+    let semilla = t.semilla;
+    let cerdas = c.cerdas;
+    if (esponja) { // cada toque es distinto: gira, cambia de tamaño y de reparto de poros
+      giro = Math.random() * Math.PI * 2;
+      tamEstampa = tam * (0.88 + 0.24 * Math.random());
+      semilla = Math.random() * 100;
+      cerdas = c.poros * (0.85 + 0.3 * Math.random());
+    }
     estampas.push(
-      x * d, y * d, tam, borra ? c.fuerza * (0.55 + 0.45 * p) : 1,
-      t.dx, t.dy, borra ? 1 : cargaPara(c, t, recorrido, p), t.semilla,
-      espatula ? -t.dy : Math.cos(giro), espatula ? t.dx : Math.sin(giro), c.aspecto, espatula ? 2 : c.forma === 'plano' ? 1 : 0,
-      c.cerdas, c.nitidez,
+      x * d, y * d, tamEstampa, borra ? c.fuerza * (0.55 + 0.45 * p) : 1,
+      t.dx, t.dy, borra ? 1 : cargaPara(c, t, recorrido, p), semilla,
+      espatula ? -t.dy : Math.cos(giro), espatula ? t.dx : Math.sin(giro), c.aspecto, espatula ? 2 : esponja ? 3 : c.forma === 'plano' ? 1 : 0,
+      cerdas, c.nitidez,
       t.rgb[0], t.rgb[1], t.rgb[2],
       c.surco ?? 1,
     );
-    marcarZona(x * d, y * d, tam * 0.5);
+    marcarZona(x * d, y * d, tamEstampa * 0.5);
   }
 
   // Copia la zona (un cuadrado de radio r) de la capa activa a texCopia*, para leer de ella mientras se escribe en el cuadro.
   function copiarZona(x, y, r) {
-    const x0 = Math.max(0, Math.floor(x - r));
-    const x1 = Math.min(ancho, Math.ceil(x + r));
-    const y0 = Math.max(0, Math.floor(y - r));
-    const y1 = Math.min(alto, Math.ceil(y + r));
+    return copiarRect(x - r, y - r, x + r, y + r);
+  }
+
+  // Lo mismo con un rectángulo cualquiera (píxeles, y hacia abajo): lo usa el spray, que trabaja sobre el camino de un cuadro.
+  function copiarRect(rx0, ry0, rx1, ry1) {
+    const x0 = Math.max(0, Math.floor(rx0));
+    const x1 = Math.min(ancho, Math.ceil(rx1));
+    const y0 = Math.max(0, Math.floor(ry0));
+    const y1 = Math.min(alto, Math.ceil(ry1));
     if (x1 <= x0 || y1 <= y0) return false;
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
@@ -803,13 +864,102 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     if (hay) pedirSoplo();
   }
 
+  // Spray: mientras se mantiene apretado sale pintura sin parar, aunque la mano esté quieta. Cada ~25 ms suelta la dosis
+  // que le toca por el tiempo que pasó (así no cambia con los cuadros por segundo) y la reparte a lo largo del camino
+  // recorrido desde la vez anterior: quieto se acumula en un punto; moviéndose deja una nube más tenue. Es una sola
+  // pasada de GPU por vez (ver spray.js). No va en cada cuadro de pantalla a propósito: la nube se acumula por tiempo y
+  // se ve igual, y así la GPU y la pantalla trabajan la mitad (medido en el emulador: de 60 a 80 % de cuadros lentos a 5 %).
+  const INTERVALO_SPRAY = 25; // ms: la nube se renueva unas 30 a 40 veces por segundo, no en cada cuadro
+  function pulverizar(t, final = false) {
+    const ahora = performance.now();
+    const dt = Math.min(100, ahora - t.ultimaPuff);
+    if (dt < (final ? 1 : INTERVALO_SPRAY)) return false;
+    t.ultimaPuff = ahora;
+    t.tiempo += dt;
+    const c = t.pincel;
+    const d = dpr();
+    const radio = tamanoPara(c, t.p) * 0.5;
+    const x0 = t.px * d;
+    const y0 = t.py * d;
+    const x1 = t.x * d;
+    const y1 = t.y * d;
+    const largo = Math.hypot(x1 - x0, y1 - y0);
+    const dosis = 1 - Math.pow(1 - c.flujo, dt / 16.7); // lo que sale en el centro durante este cuadro
+    const n = Math.max(1, Math.min(40, Math.ceil(largo / Math.max(1, radio * 2 * c.paso))));
+    const alfa = (1 - Math.pow(1 - dosis, 1 / n)) * (0.55 + 0.45 * t.p);
+    t.px = t.x;
+    t.py = t.y;
+    if (estampas.length) volcarEstampas();
+    const margen = 2;
+    if (!copiarRect(Math.min(x0, x1) - radio - margen, Math.min(y0, y1) - radio - margen, Math.max(x0, x1) + radio + margen, Math.max(y0, y1) + radio + margen)) return false;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, ancho, alto);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.useProgram(progSpray);
+    gl.bindVertexArray(vaoZona);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaPintura);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, texCopiaAltura);
+    gl.uniform1i(uSpray.uColor, 0);
+    gl.uniform1i(uSpray.uAltura, 1);
+    gl.uniform2f(uSpray.uRes, ancho, alto);
+    gl.uniform2f(uSpray.uP0, x0, y0);
+    gl.uniform2f(uSpray.uP1, x1, y1);
+    gl.uniform1f(uSpray.uRadio, radio);
+    gl.uniform1f(uSpray.uAlfa, alfa);
+    gl.uniform1i(uSpray.uN, n);
+    gl.uniform3f(uSpray.uRgb, t.rgb[0], t.rgb[1], t.rgb[2]);
+    if (!t.espectro) { // el color del trazo no cambia: su espectro se calcula una sola vez
+      const l = sRGBaLineal(t.rgb);
+      const ks = curvaKS(l);
+      const vuelta = linealDeKS(ks);
+      t.espectro = { ks, corr: [l[0] - vuelta[0], l[1] - vuelta[1], l[2] - vuelta[2]] };
+    }
+    gl.uniform1fv(uSpray.uKsS, t.espectro.ks);
+    gl.uniform3f(uSpray.uCorrS, ...t.espectro.corr);
+    gl.uniform1f(uSpray.uSemilla, Math.random() * 100);
+    // El rectángulo que cubre el camino (girado hacia donde va la boquilla) más el radio de la nube.
+    const ex = largo > 0.01 ? (x1 - x0) / largo : 1;
+    const ey = largo > 0.01 ? (y1 - y0) / largo : 0;
+    gl.uniform2f(uSpray.uCentro, (x0 + x1) / 2, (y0 + y1) / 2);
+    gl.uniform2f(uSpray.uEje, ex, ey);
+    gl.uniform2f(uSpray.uMedida, largo / 2 + radio + margen, radio + margen);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    marcarZona(x0, y0, radio);
+    marcarZona(x1, y1, radio);
+    return true;
+  }
+
+  let bucleSpray = 0;
+  function pedirSpray() {
+    if (!bucleSpray) bucleSpray = requestAnimationFrame(rociar);
+  }
+  function rociar() {
+    bucleSpray = 0;
+    let hay = false;
+    let hubo = false;
+    for (const t of trazos.values()) {
+      if (t.pincel.forma !== 'spray') continue;
+      hay = true;
+      if (pulverizar(t)) hubo = true;
+    }
+    if (hay) {
+      if (hubo) pedirDibujo();
+      pedirSpray();
+    }
+  }
+
   function empezarTrazo(id, pt) {
     // La primera estampa espera a saber hacia dónde va el trazo (para orientar las cerdas).
     trazos.set(id, {
       x: pt.x, y: pt.y, p: pt.p, resto: 0, recorrido: 0, pincel: pincelActual, rgb, reserva0: reserva, recorridoPintado: 0,
       dx: 1, dy: 0, conDireccion: false, semilla: Math.random() * 100, ultimoSoplo: performance.now(),
+      px: pt.x, py: pt.y, ultimaPuff: performance.now(), tiempo: 0,
     });
     if (pincelActual.forma === 'secador') pedirSoplo();
+    if (pincelActual.forma === 'spray') pedirSpray();
   }
 
   function seguirTrazo(id, pt) {
@@ -820,6 +970,13 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     const dy = pt.y - t.y;
     const dist = Math.hypot(dx, dy);
     if (dist === 0) return;
+    if (c.forma === 'spray') { // la pintura sale en el bucle del spray (ver pulverizar): aquí solo se anota hacia dónde va la mano
+      t.x = pt.x;
+      t.y = pt.y;
+      t.p = pt.p;
+      t.recorrido += dist;
+      return;
+    }
     const ux = dx / dist;
     const uy = dy / dist;
     if (!t.conDireccion) {
@@ -847,7 +1004,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     }
     t.resto = dist - (recorrido - paso);
     t.recorrido += dist;
-    if (!c.sinCarga) gastarReserva(t);
+    if (!c.sinCarga && !c.sinGasto) gastarReserva(t);
     t.x = pt.x;
     t.y = pt.y;
     t.p = pt.p;
@@ -865,8 +1022,13 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   function terminarTrazo(id) {
     const t = trazos.get(id);
-    // Un toque sin movimiento deja una mancha (el secador solo no deja nada: solo mezcla).
-    if (t && !t.conDireccion && t.pincel.forma !== 'secador') {
+    if (t && t.pincel.forma === 'spray') { // lo último que salió hasta donde soltaste; un toque rapidísimo deja al menos 60 ms de soplo
+      pulverizar(t, true);
+      if (t.tiempo < 60) { t.ultimaPuff = performance.now() - (60 - t.tiempo); pulverizar(t, true); }
+      pedirDibujo();
+    }
+    // Un toque sin movimiento deja una mancha (el secador solo no deja nada: solo mezcla; el spray ya soltó lo suyo).
+    else if (t && !t.conDireccion && t.pincel.forma !== 'secador') {
       estampar(t.x, t.y, t.p, t, 0);
       pedirDibujo();
     }

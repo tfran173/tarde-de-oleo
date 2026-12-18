@@ -79,3 +79,44 @@ vec3 ks_a_lineal(float ks[BANDAS]) {
     dot(vec3(0.0556300797, -0.2039769589, 1.0569715143), xyz));
 }
 `;
+
+// ---- La misma cuenta en JavaScript ----
+// Para lo que es igual en todos los píxeles (por ejemplo, el color del spray): se calcula una vez en el procesador y la GPU
+// solo recibe el resultado. Es exactamente lo que hacen `sumar_ks` y `ks_a_lineal` de arriba.
+
+export function sRGBaLineal(c) {
+  return c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+}
+
+// Las 13 curvas KS de un color (RGB lineal), con peso 1.
+export function curvaKS(l) {
+  const w = Math.min(l[0], l[1], l[2]);
+  const r0 = l[0] - w, g0 = l[1] - w, b0 = l[2] - w;
+  const c = Math.min(g0, b0), m = Math.min(r0, b0), y = Math.min(r0, g0);
+  const r = Math.max(0, Math.min(r0 - b0, r0 - g0));
+  const g = Math.max(0, Math.min(g0 - b0, g0 - r0));
+  const b = Math.max(0, Math.min(b0 - g0, b0 - r0));
+  const ks = new Float32Array(BANDAS);
+  for (let k = 0; k < BANDAS; k++) {
+    const R = Math.max(1.1920929e-7, w * BASE.W[k] + c * BASE.C[k] + m * BASE.M[k] + y * BASE.Y[k] + r * BASE.R[k] + g * BASE.G[k] + b * BASE.B[k]);
+    ks[k] = ((1 - R) * (1 - R)) / (2 * R);
+  }
+  return ks;
+}
+
+// De las 13 curvas KS (ya promediadas) al color RGB lineal.
+export function linealDeKS(ks) {
+  let x = 0, y = 0, z = 0;
+  for (let k = 0; k < BANDAS; k++) {
+    const s = ks[k];
+    const R = 1 + s - Math.sqrt(s * s + 2 * s);
+    x += CMF[0][k] * R;
+    y += CMF[1][k] * R;
+    z += CMF[2][k] * R;
+  }
+  return [
+    3.2409699419 * x - 1.5373831776 * y - 0.4986107603 * z,
+    -0.9692436363 * x + 1.8759675015 * y + 0.0415550574 * z,
+    0.0556300797 * x - 0.2039769589 * y + 1.0569715143 * z,
+  ];
+}

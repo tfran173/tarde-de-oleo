@@ -3,9 +3,11 @@
 // Tres cosas suenan:
 //  1. El roce del pincel: ruido suave que pasa por filtros. Con la mano rápida suena más fuerte y más claro,
 //     con la mano lenta es un susurro. Pintura mojada = sonido más redondo y blando; pincel seco = más raspado
-//     y con "granos". Cada herramienta (fino, redondo, plano, grande, espátula, borrador) tiene su propia voz.
+//     y con "granos". Cada herramienta (fino, redondo, plano, grande, espátula, esponja, borrador) tiene su propia voz.
 //     El secador es aparte: un zumbido bajo y suave, con un soplo de aire, que suena mientras lo tienes apoyado,
 //     sube con el movimiento y se apaga al soltar.
+//     El spray también es aparte: un siseo suave y alto, como aire que sale, que suena todo el rato que lo mantienes
+//     apretado (aunque no muevas la mano), sube un poco al moverlo y se apaga al soltar.
 //  2. Un ambiente tranquilo: un colchón de acordes lentos, un soplo de aire y notas sueltas tipo caja de música.
 //     Se genera sin parar y nunca se repite, así que no hay un punto donde el loop "corte".
 //  3. Volumen y silencio. Todo pasa por una sola ganancia maestra.
@@ -29,6 +31,8 @@ const SONIDO_PINCEL = {
   fino: { centro: [900, 2500], q: 1.0, techo: 4600, ganancia: 1.0, vel: 300, grano: 0.15, rapidez: 1.1 },
   grande: { centro: [360, 1050], q: 0.6, techo: 2300, ganancia: 1.5, vel: 520, grano: 0.1, rapidez: 0.8 },
   borrador: { centro: [450, 1300], q: 0.7, techo: 2600, ganancia: 1.1, vel: 380, grano: 0.3, rapidez: 1.0 },
+  // La esponja suena sorda y esponjosa: grave, con granitos rápidos (los poros).
+  esponja: { centro: [240, 700], q: 0.4, techo: 1500, ganancia: 1.35, vel: 300, grano: 0.38, rapidez: 1.7 },
 };
 // Su sonido no depende de la carga: la espátula siempre desliza igual de suave y el borrador no lleva pintura.
 const SIN_CARGA = ['espatula', 'borrador'];
@@ -41,6 +45,16 @@ const SONIDO_SECADOR = {
   base: 0.25,
   vel: 320,
   ganancia: 0.58,
+};
+
+// El spray. aire: banda del siseo (alta y ancha). base: nivel con el spray apretado y quieto (0..1); moviéndose sube hasta 1.
+// vel: velocidad (px/s) para llegar a ~63 %. flujo: cuánto tiembla el chorro y qué tan rápido (para que no suene a máquina).
+const SONIDO_SPRAY = {
+  aire: { centro: 3600, q: 0.55, techo: 7000, suelo: 1500 },
+  base: 0.7,
+  vel: 380,
+  ganancia: 0.5,
+  flujo: { prof: 0.12, rapidez: 0.8 },
 };
 
 // ---- Ruido y respuestas de eco, generados una sola vez ----
@@ -279,6 +293,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
   let master = null;
   let voz = null; // cadena del roce del pincel
   let secador = null; // cadena del secador
+  let spray = null; // cadena del spray
   let ambiente = null;
   let ronroneo = null; // cadena del ronroneo (solo existe mientras está encendido)
   let quiereRonronear = false;
@@ -314,6 +329,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     ruido = crearRuido(ctx, 4);
     voz = crearVoz();
     secador = crearSecador();
+    spray = crearSpray();
     ambiente = crearAmbiente(ctx, master, ruido);
     actualizarRonroneo(); // si estaba encendido de antes, empieza ahora que ya hay audio
 
@@ -413,6 +429,42 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     fuente.connect(banda).connect(techo).connect(aire).connect(salida);
     fuente.start();
     return { salida, tonos, banda, techo, aire, motor };
+  }
+
+  // El spray: ruido filtrado en una banda alta y ancha (el siseo del aire), con un temblor mínimo en el nivel.
+  // Siempre encendido en silencio absoluto (ganancia 0); solo se abre mientras hay un spray apretado.
+  function crearSpray() {
+    const P = SONIDO_SPRAY;
+    const fuente = ctx.createBufferSource();
+    fuente.buffer = ruido;
+    fuente.loop = true;
+    fuente.playbackRate.value = 1.15;
+    const suelo = ctx.createBiquadFilter();
+    suelo.type = 'highpass';
+    suelo.frequency.value = P.aire.suelo;
+    const banda = ctx.createBiquadFilter();
+    banda.type = 'bandpass';
+    banda.frequency.value = P.aire.centro;
+    banda.Q.value = P.aire.q;
+    const techo = ctx.createBiquadFilter();
+    techo.type = 'lowpass';
+    techo.frequency.value = P.aire.techo;
+    techo.Q.value = 0.3;
+    const chorro = ctx.createGain(); // el nivel tiembla apenas, como un chorro de verdad
+    chorro.gain.value = 1;
+    const salida = ctx.createGain();
+    salida.gain.value = 0;
+    fuente.connect(suelo).connect(banda).connect(techo).connect(chorro).connect(salida).connect(master);
+    const temblor = ctx.createBufferSource();
+    temblor.buffer = crearTemblor(ctx, 2);
+    temblor.loop = true;
+    temblor.playbackRate.value = P.flujo.rapidez;
+    const prof = ctx.createGain();
+    prof.gain.value = P.flujo.prof;
+    temblor.connect(prof).connect(chorro.gain);
+    fuente.start();
+    temblor.start();
+    return { salida, banda, techo };
   }
 
   // El ronroneo: pulsos graves + aire, los dos al mismo ritmo, bajo una "respiración" lenta. Se crea al encenderlo
@@ -565,7 +617,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
   function empezarRoce(id, pincel) {
     despertar();
     trazos.set(id, { pincel, x: null, y: null, acum: 0, tAcum: 0, v: 0, ultimo: performance.now(), total: 0, p: 1, h: 1 });
-    if (pincel === 'secador') pedirActualizar(); // suena apoyado, aunque no se mueva
+    if (pincel === 'secador' || pincel === 'spray') pedirActualizar(); // suenan apoyados, aunque no se mueva la mano
   }
 
   // Cada vez que el pincel avanza. humedad: cuánta pintura lleva (1 mojado, 0 seco). p: presión del lápiz.
@@ -601,8 +653,8 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     const t = trazos.get(id);
     if (!t) return;
     trazos.delete(id);
-    // Un toque sin arrastrar deja un golpecito suave (el secador solo no deja marca).
-    if (t.total < 3 && t.pincel !== 'secador') toque(t.pincel, t.h);
+    // Un toque sin arrastrar deja un golpecito suave (el secador y el spray ya suenan todo el rato que están apoyados).
+    if (t.total < 3 && t.pincel !== 'secador' && t.pincel !== 'spray') toque(t.pincel, t.h);
     pedirActualizar();
   }
 
@@ -613,7 +665,7 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     fuente.buffer = ruido;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = (pincel === 'plano' ? 900 : 600) + (1 - humedad) * 500;
+    lp.frequency.value = (pincel === 'plano' ? 900 : pincel === 'esponja' ? 380 : 600) + (1 - humedad) * 500;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(0.5 * (0.6 + 0.4 * humedad), t + 0.006);
@@ -641,17 +693,21 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     ultimoTic = ahora;
     let mejor = null;
     let soplando = null;
+    let rociando = null;
     for (const t of trazos.values()) {
       // Si la mano se detiene, la velocidad cae suave a cero.
       if (ahora - t.ultimo > 90) t.v *= Math.exp(-dt / 90);
       if (t.v < 1) t.v = 0;
       if (t.pincel === 'secador') {
         if (!soplando || t.v > soplando.v) soplando = t;
+      } else if (t.pincel === 'spray') {
+        if (!rociando || t.v > rociando.v) rociando = t;
       } else if (!mejor || t.v > mejor.v) mejor = t;
     }
     if (!voz || !ctx) return;
     const t0 = ctx.currentTime;
     actualizarSecador(soplando, t0);
+    actualizarSpray(rociando, t0);
     if (!mejor || mejor.v === 0) {
       voz.salida.gain.setTargetAtTime(0, t0, 0.07);
       if (!trazos.size) {
@@ -692,6 +748,21 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     secador.banda.frequency.setTargetAtTime(P.aire.centro * (0.9 + 0.5 * vel), t0, 0.15);
     secador.techo.frequency.setTargetAtTime(P.aire.techo * (0.85 + 0.5 * vel), t0, 0.15);
     secador.aire.gain.setTargetAtTime(0.7 + 0.8 * vel, t0, 0.15);
+  }
+
+  // El spray: apretado y quieto suena parejo; con movimiento sube un poco. Al soltar, se apaga rápido.
+  function actualizarSpray(t, t0) {
+    if (!spray) return;
+    const P = SONIDO_SPRAY;
+    if (!t) {
+      spray.salida.gain.setTargetAtTime(0, t0, 0.07);
+      return;
+    }
+    const vel = 1 - Math.exp(-t.v / P.vel);
+    const nivel = P.base + (1 - P.base) * vel;
+    spray.salida.gain.setTargetAtTime(P.ganancia * nivel * (0.85 + 0.15 * t.p), t0, 0.05);
+    spray.banda.frequency.setTargetAtTime(P.aire.centro * (0.9 + 0.3 * vel), t0, 0.12);
+    spray.techo.frequency.setTargetAtTime(P.aire.techo * (0.9 + 0.2 * vel), t0, 0.12);
   }
 
   return {
