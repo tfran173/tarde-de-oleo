@@ -289,6 +289,13 @@ html, body {
 /* Borrador: goma rosada con unas manchas de uso */
 #pinceles .goma { stroke: rgba(120, 70, 60, 0.35); stroke-width: 0.8; }
 #pinceles .roce-goma { fill: none; stroke: rgba(110, 100, 96, 0.3); stroke-width: 1.2; stroke-linecap: round; }
+/* Esponja: cuerpo amarillento con poros. Spray: lata con etiqueta del color cargado y gotitas del mismo color */
+#pinceles .esponja-cuerpo { stroke: rgba(120, 84, 30, 0.45); stroke-width: 0.8; }
+#pinceles .poro { fill: rgba(120, 78, 24, 0.34); stroke: rgba(255, 244, 205, 0.5); stroke-width: 0.6; }
+#pinceles .lata { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.8; }
+#pinceles .boquilla { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.7; }
+#pinceles .etiqueta-spray { fill: #f5efe6; }
+#pinceles .gotas-spray { fill: var(--tinta); opacity: 0.75; transition: fill 0.25s ease; }
 /* Secador: cuerpo y mango terracota, boca de metal, botoncito y juntura */
 #pinceles .vidrio { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.8; }
 #pinceles .cuerpo-sec, #pinceles .mango-sec { stroke: rgba(70, 36, 24, 0.45); stroke-width: 0.8; }
@@ -442,7 +449,7 @@ html, body {
   #pinceles { width: 100%; justify-content: space-around; padding: 0 12px; }
   #pinceles { gap: 0; padding: 0 2px; }
   #pinceles .pincel { width: 44px; }
-  #pinceles .rotulo { font-size: 0.6rem; }
+  #pinceles .rotulo { font-size: 0.56rem; letter-spacing: 0; }
   .zona-capas { width: 100%; max-width: 420px; }
   .zona-ajustes { width: 100%; max-width: 420px; gap: 10px; }
   #ayuda { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }

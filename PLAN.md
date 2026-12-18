@@ -44,6 +44,7 @@ Una etapa por conversación.
 | 6d | v2: la gata dormilona | ✅ Hecha (en revisión, pull request abierto) |
 | 6e | Pulir detalles: la gata reacciona y pasea, deshacer a un toque, rueda menos sensible, historial que sobrevive | ✅ Hecha (en revisión, pull request abierto) |
 | 6f | Capas, espátula nueva, gotero y arreglo del secador | ✅ Hecha (en revisión, pull request abierto) |
+| 6g | Spray (aerógrafo) y esponja | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -105,6 +106,15 @@ Además, los detalles que habían quedado pendientes: deshacer a un toque en el 
 - **Gotero:** toca un color del lienzo y el pincel se carga con él.
 - **Secador:** ya no oscurece la orilla de la pintura.
 **Prueba:** pintar un parche rojo sobre tela vacía y secar sobre su borde (sin mancha oscura); pintar con la espátula y ver la franja plana con rebordes; tocar un color del cuadro con el gotero y pintar con él; agregar capas, ocultar una, subirla y bajarla, pintar en otra, deshacer, recargar la página.
+
+### 6g. Spray y esponja ✅
+**Pedidos de Tomas:**
+- **Spray / aerógrafo:** "mientras mantienes apretado, sale una nubecita de color suave, sin bordes, que se va acumulando". Para el halo de la luna, el brillo bajito de las estrellas (en un par de segundos) y nubes a lo lejos en un mar de día, sin pintar con pincel fino y difuminar con el secador. Casi nada de relieve, mezcla natural de colores (spectral.js) y un sonido suave de spray.
+- **Esponja:** no es para pintar lisito, es para dar textura: toca el lienzo con un patrón poroso e irregular del color elegido (pasto, follaje, detalles rápidos), distinto en cada toque, con algo de relieve.
+- **Spray:** una nube suave que sale todo el rato que mantienes apretado (aunque no muevas la mano) y se acumula; mezcla con lo que ya hay con la misma mezcla espectral del secador (amarillo sobre azul da verde); casi sin relieve; no gasta la pintura del pincel; siseo suave.
+- **Esponja:** un parche de contorno irregular con poros, que gira, cambia de tamaño y de reparto de poros en cada toque; deja relieve; con menos pintura tiene más agujeros; sonido sordo y esponjoso.
+- Las dos están en la bandeja de la mesa (ahora son 10 herramientas) y funcionan con capas, deshacer y rehacer, autoguardado y guardar PNG.
+**Prueba:** en PC y en celular, mantener el spray sobre azul oscuro con blanco (halo que crece en 2 segundos), pasar amarillo sobre azul (verde en el borde de la nube), dar varios toques de esponja y arrastrarla; deshacer, rehacer, recargar y guardar PNG.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -403,3 +413,44 @@ Prueba en Android y publicación en GitHub Pages.
 - **El secador sigue siendo pesado** donde hay pintura debajo (cada punto de la zona mezcla 12 muestras por 13 bandas de color). No cambió con las capas ni con el arreglo. Si se nota en un Android real, bajar `TOMAS` en `src/secador.js`.
 - Al recargar, el historial se corta en el último "Borrar capa" o "Lienzo nuevo".
 - Todas las herramientas trabajan solo en la capa elegida: para mezclar con el secador una capa con otra hay que pintar las dos en la misma capa.
+
+## Registro de spray y esponja (6g)
+
+**Hecho**
+
+*Spray* (`src/spray.js`, `src/pintura.js`, `src/sonido.js`)
+- **Cómo sale la pintura:** mientras se mantiene apretado, cada ~25 ms (unas 40 veces por segundo) se suelta la dosis que toca por el tiempo que pasó, repartida a lo largo del camino que hizo la boquilla desde la vez anterior (`pulverizar` en `pintura.js`). Quieto, el mismo punto se repite y se acumula; moviéndose, la misma dosis se reparte y deja una nube más tenue. Como depende del tiempo y no de los cuadros, se ve igual a 30 o a 60 cuadros por segundo. Cada puff es una campana que llega a cero en el contorno (sin borde). Tamaño 110 px (con lápiz, la presión lo achica hasta el 35 %). `flujo` (0,055) manda cuánta pintura sale en el centro por cuadro de 1/60 s: el centro llega a casi todo en ~1 segundo (en `PINCELES.spray`).
+- **Mezcla espectral sobre el lienzo:** es una pasada propia de GPU (no usa estampas como los pinceles): lee la capa elegida, mezcla lo que cae con lo que ya había con la misma mezcla espectral del secador (`src/espectro.js`) y escribe el resultado. Amarillo sobre azul da verde (medido: borde de la nube `(50, 140, 63)`) y no un gris apagado. Lo que es igual para todos los píxeles (el espectro del color del spray) se calcula una vez en JavaScript (`curvaKS`, `linealDeKS` en `espectro.js`) y no en cada píxel.
+- **Los 8 bits:** un puff aporta menos de un nivel de color en la orilla de la nube. Si el resultado se redondeara siempre al más cercano, la orilla no subiría nunca (quedaba un anillo con borde marcado y teñido: con amarillo salía rosado). Por eso el redondeo es al azar, con una semilla nueva en cada pasada: en promedio suma lo justo y el granito no se ve.
+- **Casi sin relieve:** sobre tela vacía la altura sube como mucho a 0,07 (la pintura espesa llega a 1; medido 0,070) y sobre pintura gruesa no toca la altura que ya había: el spray conserva el relieve de lo que cubre (se ven las huellas del pincel debajo del halo).
+- **No gasta la pintura del pincel** (`sinGasto`): es pintura pulverizada y la nube no se "seca".
+- **Sonido propio** (`SONIDO_SPRAY`, `crearSpray` en `src/sonido.js`): un siseo alto y suave (ruido filtrado en 3600 Hz, ancho) que suena todo el rato que está apretado, aunque la mano esté quieta; sube un poco al moverlo y se apaga al soltar. Un toque rápido no suma el golpecito de los pinceles (el siseo ya suena).
+- **Un toque rapidísimo** deja al menos 60 ms de soplo: siempre se ve una marca.
+
+*Esponja* (`src/pintura.js`, `src/sonido.js`)
+- Es una estampa más del pincel (mismo motor, nueva rama en el shader): un parche de **contorno irregular** (el radio cambia con el ángulo según un ruido) lleno de **poros** (ruido de tres tamaños con umbral). Cada toque trae su propia semilla, giro (cualquiera), tamaño (±12 %) y escala de poros (±15 %): no se repite (medido: 30 % de los puntos cambian entre dos toques). Con menos pintura en la esponja, el umbral sube y hay más agujeros. Se toca (un parche) o se arrastra (un toque cada 0,7 de su tamaño, así hay huecos entre toques: pasto y follaje).
+- **Relieve:** donde hay pintura, grueso (altura media 0,5 de 1) con lomos entre los poros (máxima 0,75); en los poros se asoma la tela.
+- **Sonido propio** (`esponja` en `SONIDO_PINCEL`): grave y sordo (240 a 700 Hz) con granitos rápidos; el toque suelto es más apagado.
+
+*Mesa y paleta*
+- Dos botones nuevos en la bandeja, con dibujo propio: la esponja (cuerpo amarillo con poros, la punta se tiñe con el color cargado, mango de madera) y el spray (una lata con etiqueta del color cargado y gotitas de ese color arriba). Se recuerdan al recargar como las demás.
+- En la zona de mezcla de la paleta, la esponja y el spray actúan como un pincel (`RADIO_MEZCLA` en `src/paleta.js`): dejan y mezclan pintura con spectral.js al moverlos. El spray **no** sigue saliendo mientras se mantiene quieto sobre la paleta (eso solo pasa en el lienzo).
+
+**Probado** (Chrome headless con Playwright, GPU por software: PC 1280 x 800 con mouse y Pixel 7 emulado 412 x 915; en el celular el spray se mantiene con un dedo de verdad por el protocolo de Chrome)
+- `pruebas/spray-esponja.mjs` (también con `--movil`), todo en verde en PC y en celular emulado: botones de la bandeja (10 herramientas, 48 px de ancho en PC y 38 px en celular, sin scroll de lado) y herramienta recordada al recargar; spray: un toque corto deja nube (alfa del centro 0,55 a 0,62), mantenerlo la lleva a 1,00 en 2 segundos, el alfa baja suave hasta 0,00 sin borde, altura máxima 0,070, no gasta la pintura del pincel, un toque rapidísimo deja marca, amarillo sobre azul da verde y con unos segundos más el centro queda amarillo; esponja: parche poroso (cubre 31 a 34 % de su huella, 30 % de huecos adentro), con relieve, distinto en cada toque, casi no gasta pintura, arrastrada cubre el largo del trazo; las dos pintan solo en la capa elegida, deshacer y rehacer dejan todo **idéntico**, en una capa oculta avisan y no pintan, tras recargar el color de cada capa vuelve idéntico, el historial sobrevive (4 pasos), Guardar PNG funciona.
+- Las pruebas de antes siguen en verde: `capas.mjs` (PC y celular), `espatula-gotero.mjs`, `secador-borde.mjs`.
+- Consola sin errores ni avisos, en las dos pruebas.
+- **Fluidez** (`pruebas/fluidez.mjs`: CPU frenada 4x, GPU por software, 6 trazos de 40 puntos por herramienta; se mira la mediana y el % de cuadros que tardan más de 20 ms). **Los números de este emulador suben y bajan mucho de una vez a otra** (el mismo pincel dio entre 8 y 17 % por la mañana y entre 21 y 36 % más tarde, sin tocar nada), así que se compara siempre alternando el código de antes y el nuevo en la misma ventana de tiempo:
+  - **Los pinceles de siempre no empeoran.** Código original contra el nuevo, alternados dos veces: PC, fino 28 y 31 % contra 29 y 27 %; redondo 18 y 23 % contra 25 y 22 %; grande 27 y 32 % contra 31 y 30 %; espátula 28 y 28 % contra 32 y 27 %. Celular emulado: redondo 51 y 65 % contra 66 y 47 %; grande 52 y 52 % contra 57 y 43 %. Las diferencias son menores que la que hay entre dos repeticiones del mismo código. La mediana es siempre 16,7 ms (un cuadro por vuelta de pantalla) en PC.
+  - **Esponja:** igual que un pincel (PC 26 %, mismas condiciones en que el pincel redondo daba 21 a 24 %).
+  - **Spray:** en PC 14 y 15 %, entre los pinceles (18 a 36 % en esa tanda); en celular emulado 53 % contra 50 a 59 % de los pinceles en esa tanda. El secador, la herramienta más pesada, sigue en 55 a 57 % con mediana de 50 ms. **Esto costó trabajo:** la primera versión (una pasada en cada cuadro de pantalla, con tres conversiones a espectro por píxel) daba 60 a 80 % de cuadros lentos y mediana de 33 a 50 ms. Lo que lo arregló: (1) calcular una vez en JavaScript el espectro del color del spray, (2) soltar la nube cada ~25 ms y **redibujar la pantalla solo cuando hubo pasada** (antes se pedía un redibujo completo por cada cuadro de pantalla, que en este emulador cuesta por sí solo 27 a 34 % de cuadros lentos). Con eso, spray apretado y quieto o moviéndose despacio sobre pintura: 4 a 7 % de cuadros lentos, mediana de 16,7 ms.
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7): cómo se siente el spray con el dedo (la nube se renueva unas 40 veces por segundo) y cuánto cuesta la mezcla espectral en una GPU de celular de gama media. Si pesa, bajar `INTERVALO_SPRAY` a un valor más alto en `pintura.js` (menos pasadas por segundo) o el `tamano` del spray.
+- **Los sonidos nuevos no los he oído con oídos** (no hay salida de audio en esta sesión): `SONIDO_SPRAY` y `esponja` en `SONIDO_PINCEL`, al principio de `src/sonido.js`, tienen los números para ajustarlos.
+- **El spray no tiene control de tamaño** (110 px fijos; la presión del lápiz lo achica). Para un halo más grande, se pasa en círculos. Si hace falta, un control de tamaño sería una etapa aparte.
+- **El blanco aclara despacio sobre colores oscuros:** es cómo funciona la mezcla espectral (el azul oscuro absorbe mucho y pesa más que el blanco al mezclarse). Un halo blanco sobre azul oscuro tarda ~1 a 2 segundos en verse claro; el azul de abajo se va tapando poco a poco (después de ~3 segundos el centro es del color del spray).
+- **La esponja no mezcla con espectro sobre el lienzo:** pone color encima, como los pinceles (la mezcla espectral de la esponja ocurre en la paleta). Sus bordes y poros son de corte limpio, por diseño.
+- El spray mezcla solo con lo que hay en la capa elegida (como todas las herramientas): no mezcla con la pintura de otras capas.
+- Con 10 herramientas, los botones de la bandeja miden 38 px de ancho en celular (vertical y acostado; antes 41 a 44 px con 8) y el rótulo bajó a 0,56 rem para que "Borrador" y "Secador" no se pisen. Siguen siendo tan altos como la bandeja (más de 90 px), así que el área de toque es amplia.
+- `pruebas/fluidez.mjs` queda guardado para repetir la medición.
