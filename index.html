@@ -187,9 +187,10 @@
               </svg>
               <span class="rotulo">Grande</span>
             </button>
-            <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula">
+            <button type="button" class="pincel" data-pincel="espatula" aria-pressed="false" aria-label="Espátula: deja pintura gruesa y plana">
               <svg viewBox="0 0 44 168" aria-hidden="true">
                 <path d="M22 3 C30 12 38 26 36 36 C34 45 28 50 22 53 C16 50 10 45 8 36 C6 26 14 12 22 3 Z" fill="url(#g-acero)" class="hoja" />
+                <path d="M22 18 C28 24 33 32 32 38 C30 44 26 47 22 49 C18 47 14 44 12 38 C11 32 16 24 22 18 Z" class="tinta" />
                 <path d="M22 8 C22.6 22 22.4 38 22 49" class="nervio" />
                 <path d="M22 52 C22 60 28 62 28 68 C28 73 22 74 22 80" class="cuello" />
                 <path d="M16.5 80 L27.5 80 L26.5 92 L17.5 92 Z" fill="url(#g-metal)" />
@@ -227,7 +228,39 @@
               </svg>
               <span class="rotulo">Secador</span>
             </button>
+            <button type="button" class="pincel" data-pincel="cuentagotas" aria-pressed="false" aria-label="Cuentagotas: toca un color del lienzo para cargarlo en el pincel">
+              <svg viewBox="0 0 44 168" aria-hidden="true">
+                <path d="M22 3 C23 3 24.2 6 24.4 10 L25.6 62 L18.4 62 L19.6 10 C19.8 6 21 3 22 3 Z" fill="url(#g-vidrio)" class="vidrio" />
+                <path d="M19.9 30 L24.1 30 L25.3 62 L18.7 62 Z" class="tinta" />
+                <path d="M21.2 9 L20.4 58" class="brillo" />
+                <path d="M15.5 62 L28.5 62 L27.4 82 L16.6 82 Z" fill="url(#g-metal)" />
+                <path d="M15.9 67 L28.1 67 M16.2 72 L27.8 72" class="surco" />
+                <path d="M16.6 82 L27.4 82 C36 96 38 128 33 148 C30 160 14 160 11 148 C6 128 8 96 16.6 82 Z" fill="url(#g-secador)" class="cuerpo-sec" />
+                <path d="M16 98 C13.6 112 13.4 128 15.6 142" class="brillo" />
+              </svg>
+              <span class="rotulo">Gotero</span>
+            </button>
           </div>
+          </section>
+
+          <section class="zona zona-capas" aria-label="Capas">
+            <div id="capas" role="group" aria-labelledby="capas-titulo">
+              <div id="capas-cabecera">
+                <span class="etiqueta" id="capas-titulo">Capas</span>
+                <span id="capas-cuenta" class="etiqueta" aria-hidden="true"></span>
+              </div>
+              <ul id="capas-lista"></ul>
+              <div id="capas-acciones">
+                <button type="button" id="capa-agregar" title="Agregar una capa encima de la elegida" aria-label="Agregar una capa">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 V18 M6 12 H18" /></svg>
+                  <span>Capa nueva</span>
+                </button>
+                <button type="button" id="capa-borrar" title="Borrar la capa elegida (se puede deshacer)" aria-label="Borrar la capa elegida">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M9 7 V5 H15 V7 M7 7 L8 20 H16 L17 7" /></svg>
+                  <span>Borrar capa</span>
+                </button>
+              </div>
+            </div>
           </section>
 
           <section class="zona zona-ajustes" aria-label="Ajustes">
@@ -258,6 +291,7 @@
                 </button>
               </div>
             </div>
+
 
             <div id="barra" role="toolbar" aria-label="Cuadro">
               <button type="button" id="deshacer" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
@@ -417,6 +451,10 @@
           <linearGradient id="g-secador" x1="0" x2="1" y1="0" y2="0">
             <stop offset="0" stop-color="#8E4B31" /><stop offset="0.3" stop-color="#D98A68" />
             <stop offset="0.6" stop-color="#C47A5A" /><stop offset="1" stop-color="#8A4A33" />
+          </linearGradient>
+          <linearGradient id="g-vidrio" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#F5EFE6" stop-opacity="0.5" /><stop offset="0.4" stop-color="#FFFFFF" stop-opacity="0.85" />
+            <stop offset="1" stop-color="#C9C6BF" stop-opacity="0.55" />
           </linearGradient>
           <linearGradient id="g-acero" x1="0" x2="1" y1="0" y2="1">
             <stop offset="0" stop-color="#F7F6F3" /><stop offset="0.5" stop-color="#C9C6BF" />

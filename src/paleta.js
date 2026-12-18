@@ -22,7 +22,7 @@ const POSICIONES = [
 ];
 
 // Tamaño de la huella de cada pincel sobre la mezcla (unidades virtuales).
-const RADIO_MEZCLA = { fino: 6, redondo: 16, plano: 22, grande: 34, espatula: 26, borrador: 20, secador: 30 };
+const RADIO_MEZCLA = { fino: 6, redondo: 16, plano: 22, grande: 34, espatula: 26, borrador: 20, secador: 30, cuentagotas: 5 };
 
 // Contorno de la paleta (un riñón); con `conHueco` se le agrega el agujero para el pulgar.
 function formaPaleta(conHueco) {
@@ -338,6 +338,20 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
       mezcla.soplar(cx, cy, radio, esValida);
       return;
     }
+    // El cuentagotas carga el pincel con lo que toca: una bolita o el color de la mezcla (si ahí hay pintura).
+    if (herramienta === 'cuentagotas') {
+      const bola = bolaEn(p);
+      if (bola >= 0) { cargarDeBola(bola, true); return; }
+      const muestra = mezcla.muestrear(cx, cy, radio, esValida);
+      if (muestra) {
+        brocha.color = muestra.color;
+        brocha.carga = 1;
+        bolaElegida = -1;
+        avisar();
+        alCambiar?.();
+      }
+      return;
+    }
     const bola = bolaEn(p);
     if (bola >= 0) {
       cargarDeBola(bola, primera);
@@ -462,9 +476,20 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
     brocha.carga = carga;
   }
 
+  // Un color de afuera (el cuentagotas del lienzo): el pincel se carga limpio con ese color.
+  function fijarColor(hex) {
+    brocha.color = new Color(hex);
+    brocha.carga = 1;
+    bolaElegida = -1;
+    avisar();
+    pedirDibujo();
+    alCambiar?.();
+  }
+
   return {
     limpiar,
     fijarCarga,
+    fijarColor,
     cargarInicial: avisar,
     estado,
     cargarEstado,

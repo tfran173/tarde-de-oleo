@@ -24,12 +24,13 @@ const CURVA = (v) => 0.9 * v * v; // el control es lineal, el oído no: así el 
 const SONIDO_PINCEL = {
   redondo: { centro: [520, 1500], q: 0.8, techo: 3200, ganancia: 1.3, vel: 420, grano: 0.12, rapidez: 1.0 },
   plano: { centro: [700, 2100], q: 0.5, techo: 4200, ganancia: 1.5, vel: 380, grano: 0.2, rapidez: 1.2 },
-  espatula: { centro: [1300, 3300], q: 2.2, techo: 6200, ganancia: 0.9, vel: 340, grano: 0.5, rapidez: 1.6 },
+  // La espátula ya no raspa: desliza una capa de pintura. Grave, ancha y sin granos, como untar mantequilla en la tela.
+  espatula: { centro: [330, 820], q: 0.45, techo: 1900, ganancia: 1.25, vel: 300, grano: 0.04, rapidez: 0.6 },
   fino: { centro: [900, 2500], q: 1.0, techo: 4600, ganancia: 1.0, vel: 300, grano: 0.15, rapidez: 1.1 },
   grande: { centro: [360, 1050], q: 0.6, techo: 2300, ganancia: 1.5, vel: 520, grano: 0.1, rapidez: 0.8 },
   borrador: { centro: [450, 1300], q: 0.7, techo: 2600, ganancia: 1.1, vel: 380, grano: 0.3, rapidez: 1.0 },
 };
-// Estas herramientas no llevan pintura: su sonido no depende de la carga.
+// Su sonido no depende de la carga: la espátula siempre desliza igual de suave y el borrador no lleva pintura.
 const SIN_CARGA = ['espatula', 'borrador'];
 
 // El secador. motor: frecuencias del zumbido (Hz) y su nivel. aire: banda del soplo. base: nivel con el secador
@@ -600,8 +601,8 @@ export function crearSonido({ volumen = 0.6, silenciado = false } = {}) {
     const t = trazos.get(id);
     if (!t) return;
     trazos.delete(id);
-    // Un toque sin arrastrar deja un golpecito suave (la espátula sola no deja marca).
-    if (t.total < 3 && t.pincel !== 'espatula' && t.pincel !== 'secador') toque(t.pincel, t.h);
+    // Un toque sin arrastrar deja un golpecito suave (el secador solo no deja marca).
+    if (t.total < 3 && t.pincel !== 'secador') toque(t.pincel, t.h);
     pedirActualizar();
   }
 

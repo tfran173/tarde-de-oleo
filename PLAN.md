@@ -43,6 +43,7 @@ Una etapa por conversación.
 | 6c | Herramientas nuevas: pincel fino, pincel grande, borrador y secador | ✅ Hecha (en revisión, pull request abierto) |
 | 6d | v2: la gata dormilona | ✅ Hecha (en revisión, pull request abierto) |
 | 6e | Pulir detalles: la gata reacciona y pasea, deshacer a un toque, rueda menos sensible, historial que sobrevive | ✅ Hecha (en revisión, pull request abierto) |
+| 6f | Capas, espátula nueva, gotero y arreglo del secador | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -97,6 +98,14 @@ Una gata con dibujo propio duerme sobre un cojín junto a la pestaña de la mesa
 Además, los detalles que habían quedado pendientes: deshacer a un toque en el celular, rueda de la mesa menos sensible y que el historial de deshacer sobreviva al recargar.
 **Prueba:** tocar a la gata (no pinta ni abre la mesa); esperar su paseo o provocarlo en desarrollo con `__gata.pasear()`; en el celular, pintar y tocar la flechita de arriba a la izquierda; en PC, rozar la rueda (no abre) y dar una vuelta (abre); pintar varios trazos, recargar y deshacer.
 
+### 6f. Capas, espátula nueva, gotero y arreglo del secador ✅
+**Pedidos de Tomas:** pintar en capas separadas ("para pintar más fácil"); una espátula que deje pintura gruesa y plana, con mucho relieve, como un cuchillo de pintor; un cuentagotas para recoger un color del lienzo; y arreglar el error del secador: al secar donde hay pintura cerca del borde aparecía una mancha negra en la orilla.
+- **Capas:** hasta 5, desde la mesa (ver, ocultar, ordenar y elegir en cuál pintar). Respetan el relieve, el secador, el borrador, deshacer y rehacer, el autoguardado y guardar PNG.
+- **Espátula:** ahora lleva pintura y la deja en una capa gruesa y plana, con rebordes marcados a los costados. Antes arrastraba la que ya estaba.
+- **Gotero:** toca un color del lienzo y el pincel se carga con él.
+- **Secador:** ya no oscurece la orilla de la pintura.
+**Prueba:** pintar un parche rojo sobre tela vacía y secar sobre su borde (sin mancha oscura); pintar con la espátula y ver la franja plana con rebordes; tocar un color del cuadro con el gotero y pintar con él; agregar capas, ocultar una, subirla y bajarla, pintar en otra, deshacer, recargar la página.
+
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
 
@@ -144,7 +153,7 @@ Prueba en Android y publicación en GitHub Pages.
 - Tres pinceles (`PINCELES` en `src/pintura.js`):
   - **Redondo**: el de las etapas anteriores.
   - **Plano**: huella rectangular con un giro fijo y más cerdas; hace una cinta ancha al moverlo de lado y una línea fina al moverlo a lo largo del filo.
-  - **Espátula**: no echa pintura, arrastra la que ya está en el lienzo y la alisa; deja un pequeño reborde en los costados de la hoja. Se calcula en la GPU, una pasada por estampa, leyendo una copia de la zona.
+  - **Espátula**: ~~no echa pintura, arrastra la que ya está en el lienzo y la alisa~~ → cambió en la etapa 6f: ahora deja pintura gruesa y plana (ver "Registro de la etapa 6f").
 - Carga de pintura que se gasta: cada pincel arranca cargado y se va secando con lo que recorre (el plano dura menos que el redondo). Provisional: hasta la etapa 4 cada trazo nuevo parte con el pincel lleno.
 - Presión del lápiz: más presión = trazo más ancho y más cargado. Mouse y dedo usan presión fija (tamaño completo).
 - **Ayuda de trazo** (`src/estabilizador.js`): filtro "One Euro". Suaviza fuerte cuando la mano va despacio, que es donde más se nota el temblor, y menos cuando va rápido. Solo mira posición y tiempo, así que sirve igual con mouse, dedo y lápiz.
@@ -155,8 +164,8 @@ Prueba en Android y publicación en GitHub Pages.
 - Probado en Chrome (headless): PC con mouse real y celular emulado (Pixel 7) con dedo y lápiz con presión; los tres pinceles, la espátula sobre trazos gruesos, toque suelto con cada pincel; consola sin errores.
 
 **Pendiente / a tener en cuenta**
-- No probado en un Android real (etapa 7). Falta medir la fluidez de la espátula en un aparato de gama media (hace un par de copias pequeñas de textura por pasada).
-- La espátula arrastra y aplana, pero no carga pintura propia: si empieza sobre el lienzo vacío, al cruzar un trazo lo corre y lo aclara en vez de llevarse mucho color.
+- No probado en un Android real (etapa 7). ~~Falta medir la fluidez de la espátula~~ (la espátula cambió en la etapa 6f y ya no copia texturas).
+- ~~La espátula arrastra y aplana, pero no carga pintura propia~~ → en la etapa 6f la espátula lleva pintura propia y deja una capa plana.
 - El pincel plano tiene un giro fijo (no sigue la dirección del trazo), como un pincel de verdad.
 - No hay control de tamaño: cada pincel tiene el suyo. Se puede sumar en la etapa 6.
 - El color sigue fijo (terracota) hasta la paleta de la etapa 4.
@@ -340,3 +349,57 @@ Prueba en Android y publicación en GitHub Pages.
 - Para probar el paseo sin esperar, en desarrollo (`npm run dev`) se puede escribir `__gata.pasear()` en la consola del navegador (o `__gata.pasear({ escala: 4 })` para verlo cuatro veces más rápido).
 - Los números del paseo (cuándo sale, velocidad, distancia) están en `PASEO` al principio de `src/gata.js`.
 - Cuando la gata pasea cubre una franja de ~85 px del lienzo abajo por unos 20 segundos, pero no recibe toques y se pone casi transparente si pintas. Con "reducir movimiento" activado en el sistema no pasea.
+
+## Registro de capas, espátula, gotero y secador (6f)
+
+**Hecho**
+
+*Arreglo del secador* (`src/secador.js`)
+- **Qué pasaba:** el cuadro guarda el color ya multiplicado por el alfa, en 8 bits. En la orilla de la pintura, donde casi no hay pintura (alfa de 2 a 10 sobre 255), dividir por el alfa daba un color desfigurado: un rojo pasaba a un rojo más oscuro y más puro. El secador mezclaba esos colores con los buenos, y como en cada pasada leía lo que había dejado la anterior, el error crecía hasta una mancha oscura. Medido en el shader solo, con un parche rojo de borde suave y 40 pasadas: la luminancia de la orilla bajaba de 84 (el rojo) a 48.
+- **Arreglo:** el secador solo cree en el color de un píxel cuando tiene pintura de verdad (alfa desde ~0,08, con subida suave hasta 0,30). Donde casi no hay pintura, el color sale del promedio de los vecinos que sí la tienen, y donde no hay ninguno cerca no toca nada. El alfa y la altura se siguen suavizando, así que el degradado hacia la tela sigue igual (lo vacío es tela, no negro). Además la altura nunca queda más alta que la pintura que hay, para que no se corra un relieve fantasma a la tela vacía.
+- **Medido tras el arreglo:** misma prueba, la luminancia más baja de la orilla es 82 (el rojo es 84) y ningún píxel visible se oscurece; en la app, tras 30 pasadas sobre el borde del parche, ningún píxel con pintura visible pasa de r=150. Azul + amarillo sigue dando verde.
+- **Prueba guardada:** `pruebas/secador-borde.mjs`.
+
+*Espátula* (`src/pintura.js`, `src/sonido.js`)
+- Ahora es una estampa más del pincel (la misma cola de estampas que los demás): una hoja rectangular de 76 px x 15 px que va **cruzada al avance** y gira con la dirección del trazo. Deja una capa **gruesa y plana** (sin surcos de cerdas; solo unas marcas finas del filo a lo largo del trazo) y, en los dos extremos de la hoja, un **reborde alto** (la pintura que empuja el cuchillo). Los bordes de la hoja son casi cortes (de 2 a 3 px). Lleva el color cargado y se va quedando sin pintura despacio (se afina un poco); un toque suelto deja una marca rectangular.
+- Medido (altura de 0 a 1): centro de la franja 0,85 (el pincel redondo 0,97 con variación de 0,026 contra 0,007 de la espátula), rebordes de 1,0.
+- **Sonido propio y suave:** grave y ancho, sin granos, como untar mantequilla en la tela (`espatula` en `SONIDO_PINCEL`, `src/sonido.js`: 330 a 820 Hz, banda ancha, casi sin temblor; antes era agudo y granulado). No depende de la carga. Un toque suelto suena como los demás pinceles.
+- **Decisión:** se reemplazó lo que hacía antes (arrastrar y alisar la pintura de abajo) en vez de tener dos espátulas, para no sumar otro botón a la bandeja. Para mezclar colores ya están el secador y la zona de mezcla de la paleta. Si hace falta, la espátula de arrastre puede volver como una herramienta aparte. El shader de arrastre ya no está en el código.
+- **Probado:** `pruebas/espatula-gotero.mjs`.
+
+*Gotero* (`src/pintura.js`, `src/main.js`, `src/paleta.js`)
+- Nueva herramienta en la bandeja (se llama **Gotero** abajo del dibujo, por el ancho de los botones; el lector de pantalla dice "Cuentagotas"). Tocar o arrastrar sobre el lienzo carga el pincel con el color que se ve ahí: el promedio de un cuadradito de 5 x 5 px, sin luz ni sombra, para que el grano de las cerdas no cambie el color, mirando todas las capas que se ven (no las ocultas). Al soltar, **vuelve solo a la herramienta de antes**, lista para pintar con ese color. Si ahí casi no hay pintura (es tela), avisa y se queda elegido.
+- No pinta, no crea pasos de deshacer, no suena y no se recuerda al recargar (se abriría con una herramienta que no pinta).
+- Sobre la paleta de madera también sirve: toca una bolita o una mezcla.
+
+*Capas* (`src/pintura.js`, `src/guardado.js`, `src/main.js`, `#capas` en `index.html`)
+- **Hasta 5 capas.** Cada una es un par de texturas (color y altura) del tamaño de la pantalla. Se pinta siempre en la **capa elegida**; las demás no se tocan. Los pinceles, la espátula, el borrador y el secador trabajan **solo en la capa elegida** (el secador no mezcla con las de abajo).
+- **En la mesa**, junto a los pinceles: la lista va de arriba hacia abajo (la de arriba tapa a las demás). Cada fila tiene el **ojito** (ver u ocultar), el **nombre** (se toca para elegir en cuál pintar) y **subir** / **bajar**. Abajo, **Capa nueva** (se pone encima de la elegida y queda elegida) y **Borrar capa**. En el celular los botones miden 44 px. Con una capa oculta elegida, pintar no hace nada y avisa.
+- **Relieve:** las capas se juntan de abajo hacia arriba con la misma mezcla "encima" que usa el pincel, tanto para el color como para la altura (que se guarda multiplicada por el alfa). El shader de luz lee el resultado, así que el brillo y la sombra cruzan las capas (una capa gruesa proyecta sombra sobre la de abajo).
+- **Fluidez:** se pinta en la capa elegida igual que antes. Para ver las capas juntas se "componen" solo en la zona recién pintada y solo si se ven 2 o más; con una sola capa visible la luz la lee directo, sin ningún paso extra (el caso de siempre cuesta lo mismo que antes). Con 5 capas es una sola pasada (liviana) que lee hasta 5 capas sobre la zona pintada.
+- **Deshacer y rehacer:** cada trazo guarda una copia de **su capa** (no del cuadro entero). Agregar capa, borrar capa y Lienzo nuevo también se deshacen y se rehacen (no copian pixeles: guardan las capas, que se quedan en la GPU hasta que el paso sale del historial). Ocultar, ordenar y elegir la capa **no** entran en el historial (son cambios de vista y se deshacen con el mismo botón de la mesa). Cada capa extra cuesta lo que un paso de historial: con más capas, menos pasos (nunca menos de 6).
+- **Lienzo nuevo** deja una sola capa vacía (las de antes se recuperan al deshacer).
+- **Guardar PNG:** sale lo que se ve (solo las capas visibles, con relieve y luz).
+- **Guardado automático** (`src/guardado.js`, versión 2 del registro; el formato de antes se sigue leyendo y pasa a ser la capa 1): se guardan todas las capas (orden, nombre, visibilidad y cuál estaba elegida). Una capa que no cambió desde el último guardado **no se vuelve a leer ni a comprimir** (caché por capa y versión): guardar con 5 capas cuesta casi lo mismo que con una, porque casi siempre se pinta en una. Los pasos de deshacer que sobreviven a recargar siguen siendo los últimos 10, cada uno con su capa; "agregar capa" también sobrevive (no lleva pixeles). Borrar capa y Lienzo nuevo cortan lo que se guarda del historial: tras recargar se puede deshacer hasta ese momento, pero no más atrás.
+- **Decisiones simples** (para que no pase de grande): sin opacidad ni modos de mezcla por capa, sin unir capas, sin cambiar el nombre; miniaturas no (leer pixeles de la GPU en cada cambio sería caro); capas nuevas siempre vacías (no se duplican).
+
+**Probado** (Chrome headless con Playwright: PC 1280 x 800 con mouse y Pixel 7 emulado 412 x 915 con toque)
+- Los scripts quedan en `pruebas/` (ver el README): `secador-borde.mjs`, `capas.mjs` (también con `--movil`) y `espatula-gotero.mjs`.
+- Capas: agregar, ocultar, subir y bajar, elegir, tope de 5 (el botón se desactiva), borrar y deshacer el borrado, pintar en capa oculta (avisa), recargar (capas, orden, visibilidad, capa elegida y pixeles **idénticos**), el historial sobrevive y llega hasta el principio, guardar PNG, sin scroll de lado y botones de 44 px en el celular.
+- Secador, borrador y espátula afectan solo a la capa elegida (huella de color y altura de las demás sin cambios); deshacer y rehacer devuelven cada capa **idéntica** (también Lienzo nuevo).
+- **Fluidez al pintar** (Chrome con la CPU frenada 4x, como un celular de gama media, GPU por software; 120 puntos de trazo, 6 vueltas, y la herramienta pasando sobre pintura de verdad; se mira qué porcentaje de cuadros tarda más de 20 ms): en todas las pruebas la **mediana es 16,7 ms** (un cuadro por vuelta de pantalla), antes y después.
+  - PC, pincel grande: antes 1,0 %, ahora con 1 capa 0,9 % y con 5 capas 1,3 %. Pincel redondo en PC y celular emulado: sin cambio apreciable.
+  - Celular emulado, pincel grande: antes 3 a 5 %, ahora con 1 capa 4,6 % y con 5 capas 7,1 % (antes de juntar las capas en una sola pasada eran 10 %). Con 5 capas se nota un poco más, solo en el emulador con GPU por software; en una GPU de verdad sumar 5 capas sobre la zona pintada es muy poco.
+  - Secador (con pintura debajo): igual con 1 capa, con 5 y antes (es la herramienta más pesada de siempre; ver más abajo).
+  - Espátula: la de antes 0,8 %, la nueva 5,6 % con 1 capa y 6,3 % con 5. No es la espátula en sí: la vieja no gastaba carga, así que no actualizaba la interfaz de la mesa a cada trazo; la nueva gasta la carga como el redondo y el grande (que dan 2 a 5 % en la misma prueba).
+  - Guardado automático tras un trazo: 78 a 89 ms con 1 capa y 82 a 96 ms con 5 (las capas que no cambiaron no se vuelven a leer).
+- Sin fugas de memoria de GPU: tras 12 vueltas de agregar, pintar, borrar, deshacer y Lienzo nuevo, y llenar el historial dos veces, el número de texturas vivas es el mismo (68 y 68).
+- Consola sin errores ni avisos (salvo el aviso de rendimiento de Chrome por leer píxeles, que ya existía).
+
+**Pendiente / a tener en cuenta**
+- No probado en un Android real (etapa 7): cuántas capas aguanta un celular de gama media (la memoria de GPU de cada capa es 6 bytes por píxel: unos 9 MB en una pantalla de 824 x 1830) y cómo se siente la lista de capas con el dedo.
+- **El sonido de la espátula no lo he oído con oídos** (no hay salida de audio en esta sesión). Los números para ajustarlo están en `espatula` dentro de `SONIDO_PINCEL` al principio de `src/sonido.js`.
+- Cada capa extra gasta un paso de historial (ver arriba) y la mesa crece con cada capa: con 5 capas en un celular vertical la mesa se recorre hacia abajo (la franja de lienzo de arriba sigue siendo del 18 %). Con 8 herramientas los botones de la bandeja miden 41 a 44 px de ancho en celular vertical y 38 px acostado (antes 40 a 50 px).
+- **El secador sigue siendo pesado** donde hay pintura debajo (cada punto de la zona mezcla 12 muestras por 13 bandas de color). No cambió con las capas ni con el arreglo. Si se nota en un Android real, bajar `TOMAS` en `src/secador.js`.
+- Al recargar, el historial se corta en el último "Borrar capa" o "Lienzo nuevo".
+- Todas las herramientas trabajan solo en la capa elegida: para mezclar con el secador una capa con otra hay que pintar las dos en la misma capa.

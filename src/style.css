@@ -149,6 +149,8 @@ html, body {
   position: relative;
   display: grid;
   grid-template-columns: auto auto minmax(250px, 340px);
+  /* La paleta y los ajustes ocupan las dos filas; los pinceles y las capas se apilan en la columna del medio. */
+  grid-template-areas: 'paleta pinceles ajustes' 'paleta capas ajustes';
   justify-content: center;
   align-items: end;
   gap: 14px 30px;
@@ -162,6 +164,10 @@ html, body {
 }
 
 .zona { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.zona-paleta { grid-area: paleta; }
+.zona-pinceles { grid-area: pinceles; }
+.zona-capas { grid-area: capas; align-self: stretch; align-items: stretch; }
+.zona-ajustes { grid-area: ajustes; }
 
 /* Paleta */
 #paleta-caja { position: relative; width: var(--pw); height: var(--ph); }
@@ -284,6 +290,7 @@ html, body {
 #pinceles .goma { stroke: rgba(120, 70, 60, 0.35); stroke-width: 0.8; }
 #pinceles .roce-goma { fill: none; stroke: rgba(110, 100, 96, 0.3); stroke-width: 1.2; stroke-linecap: round; }
 /* Secador: cuerpo y mango terracota, boca de metal, botoncito y juntura */
+#pinceles .vidrio { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.8; }
 #pinceles .cuerpo-sec, #pinceles .mango-sec { stroke: rgba(70, 36, 24, 0.45); stroke-width: 0.8; }
 #pinceles .boca-sec { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.7; }
 #pinceles .boton-sec { fill: var(--crema); stroke: rgba(70, 36, 24, 0.5); stroke-width: 0.7; }
@@ -425,6 +432,7 @@ html, body {
   }
   #mesa-interior {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'paleta' 'pinceles' 'capas' 'ajustes';
     justify-items: center;
     gap: 8px;
     padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -433,8 +441,9 @@ html, body {
   .zona-pinceles { align-self: auto; width: 100%; }
   #pinceles { width: 100%; justify-content: space-around; padding: 0 12px; }
   #pinceles { gap: 0; padding: 0 2px; }
-  #pinceles .pincel { width: 50px; }
-  #pinceles .rotulo { font-size: 0.64rem; }
+  #pinceles .pincel { width: 44px; }
+  #pinceles .rotulo { font-size: 0.6rem; }
+  .zona-capas { width: 100%; max-width: 420px; }
   .zona-ajustes { width: 100%; max-width: 420px; gap: 10px; }
   #ayuda { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
   #ayuda .etiqueta { max-width: 4.5em; line-height: 1.2; }
@@ -451,8 +460,8 @@ html, body {
     gap: 8px 16px;
     padding: 12px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
-  #pinceles .pincel { width: 40px; }
-  #pinceles .rotulo { font-size: 0.6rem; }
+  #pinceles .pincel { width: 38px; }
+  #pinceles .rotulo { font-size: 0.58rem; }
   .zona-ajustes { gap: 8px; }
   #barra button { min-height: 48px; }
   #mesa .ayuda { padding: 0 10px; }
@@ -846,4 +855,71 @@ html, body {
 @media (max-height: 460px) {
   #marco { --gata-ancho: 84px; }
   #gata-ajustes { flex-direction: row; align-items: center; gap: 6px; }
+}
+
+
+/* ---- Capas ---- */
+#capas { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+#capas-cabecera { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#capas .etiqueta { font-size: 0.78rem; letter-spacing: 0.06em; color: rgba(245, 239, 230, 0.75); }
+#capas-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.capa {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 34px 34px;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1.5px solid rgba(245, 239, 230, 0.14);
+  border-radius: 12px;
+  background: rgba(245, 239, 230, 0.04);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+.capa[data-activa='true'] { background: rgba(196, 122, 90, 0.26); border-color: var(--terracota); }
+#mesa .capa button {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  transition: background 0.2s ease, opacity 0.2s ease;
+}
+#mesa .capa button:hover:not(:disabled) { background: rgba(245, 239, 230, 0.1); }
+#mesa .capa button:disabled { opacity: 0.25; cursor: default; }
+#mesa .capa .capa-nombre { justify-items: start; padding: 0 8px; font-size: 0.9rem; text-align: left; }
+.capa[data-oculta='true'] .capa-nombre span { opacity: 0.5; font-style: italic; }
+.capa svg { width: 20px; height: 20px; fill: none; stroke: var(--crema); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.capa .ojo-cerrado { display: none; }
+.capa-ojo[aria-pressed='false'] .ojo-abierto { display: none; }
+.capa-ojo[aria-pressed='false'] .ojo-cerrado { display: inline; }
+.capa-ojo[aria-pressed='false'] svg { opacity: 0.6; }
+
+#capas-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#capas-acciones button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1.5px solid rgba(245, 239, 230, 0.28);
+  border-radius: 14px;
+  background: transparent;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  transition: background 0.25s ease, opacity 0.25s ease;
+}
+#capas-acciones button:hover:not(:disabled) { background: rgba(245, 239, 230, 0.08); }
+#capas-acciones button:disabled { opacity: 0.32; cursor: default; }
+#capas-acciones svg { width: 18px; height: 18px; fill: none; stroke: var(--crema); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Pantallas táctiles: toques de al menos 44 px */
+@media (pointer: coarse) {
+  .capa { grid-template-columns: 44px minmax(0, 1fr) 44px 44px; }
+  #mesa .capa button { min-height: 44px; }
+  #capas-acciones button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capa, #mesa .capa button, #capas-acciones button { transition: none; }
 }
