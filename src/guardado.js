@@ -6,29 +6,51 @@
 const BD = 'tarde-de-oleo';
 const TIENDA = 'cuadro';
 const CLAVE = 'actual';
+// La base de datos tiene varias "tiendas" (como cajones):
+//  - cuadro: el guardado automático del cuadro que se está pintando (la clave 'actual').
+//  - proceso: las fotos del speedpaint del cuadro actual (una por clave) y su índice.
+//  - galeria: de cada cuadro salvado, lo liviano para mostrarlo en la pared (título, fecha, miniatura).
+//  - galeria-datos / galeria-imagen / galeria-proceso: lo pesado de cada cuadro salvado (las capas, la imagen y el speedpaint),
+//    aparte para que abrir la galería no tenga que leer todo.
+const TIENDAS = ['cuadro', 'proceso', 'galeria', 'galeria-datos', 'galeria-imagen', 'galeria-proceso'];
 const VERSION = 2; // 1 = un solo cuadro sin capas (se sigue pudiendo leer). Las cintas se agregaron después sin cambiar la versión: un cuadro sin `cintas` no tiene.
+const VERSION_BD = 2; // la base de datos: la 1 solo tenía la tienda 'cuadro'
 
-function abrir() {
+export function abrir() {
   return new Promise((resolver, rechazar) => {
     if (!('indexedDB' in window)) {
       rechazar(new Error('Sin IndexedDB'));
       return;
     }
-    const pedido = indexedDB.open(BD, 1);
-    pedido.onupgradeneeded = () => pedido.result.createObjectStore(TIENDA);
-    pedido.onsuccess = () => resolver(pedido.result);
+    const pedido = indexedDB.open(BD, VERSION_BD);
+    pedido.onupgradeneeded = () => {
+      for (const t of TIENDAS) if (!pedido.result.objectStoreNames.contains(t)) pedido.result.createObjectStore(t);
+    };
+    pedido.onsuccess = () => {
+      pedido.result.onversionchange = () => pedido.result.close(); // otra pestaña más nueva puede actualizar la base
+      resolver(pedido.result);
+    };
     pedido.onerror = () => rechazar(pedido.error);
     pedido.onblocked = () => rechazar(new Error('Base de datos bloqueada'));
   });
 }
 
-async function conTienda(modo, hacer) {
+// Una transacción sobre una o varias tiendas. `hacer(tx)` pide lo que necesite y devuelve una petición (o una función que
+// da el resultado una vez terminada la transacción).
+export async function transaccion(tiendas, modo, hacer) {
   const bd = await abrir();
   try {
     return await new Promise((resolver, rechazar) => {
-      const tx = bd.transaction(TIENDA, modo);
-      const pedido = hacer(tx.objectStore(TIENDA));
-      tx.oncomplete = () => resolver(pedido?.result);
+      const tx = bd.transaction(tiendas, modo);
+      let salida;
+      try {
+        salida = hacer(tx);
+      } catch (err) {
+        try { tx.abort(); } catch { /* ya terminada */ }
+        rechazar(err);
+        return;
+      }
+      tx.oncomplete = () => resolver(typeof salida === 'function' ? salida() : salida?.result);
       tx.onerror = () => rechazar(tx.error);
       tx.onabort = () => rechazar(tx.error ?? new Error('Guardado cancelado'));
     });
@@ -36,6 +58,8 @@ async function conTienda(modo, hacer) {
     bd.close();
   }
 }
+
+const conTienda = (modo, hacer) => transaccion(TIENDA, modo, (tx) => hacer(tx.objectStore(TIENDA)));
 
 const hayGzip = typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
 
@@ -92,6 +116,33 @@ async function comprimirCapa(c) {
 // Los pasos que no llevan pixeles (agregar una capa, poner o quitar cintas) se guardan tal cual.
 const sinPixeles = (p) => p.tipo === 'agregar' || p.tipo === 'cinta';
 
+function armarRegistro(cuadro, mezcla, capas, pasos) {
+  return {
+    version: VERSION,
+    fecha: Date.now(),
+    ancho: cuadro.ancho,
+    alto: cuadro.alto,
+    flotante: cuadro.flotante,
+    activa: cuadro.activa,
+    capas,
+    cintas: cuadro.cintas ?? [],
+    mezcla,
+    pasos,
+  };
+}
+
+// Un cuadro completo (con todos los bytes de cada capa, de pintura.leerEstado() sin caché) listo para la galería: sin
+// historial de deshacer, y sin tocar el caché del guardado automático.
+export async function comprimirCuadro(cuadro, mezcla) {
+  const capas = [];
+  for (const c of cuadro.capas) {
+    if (!c.color) throw new Error('Falta una capa para guardar');
+    const z = await comprimirCapa(c);
+    capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, gz: z.gz, color: z.color, altura: z.altura });
+  }
+  return armarRegistro(cuadro, mezcla, capas, []);
+}
+
 // Guarda un cuadro: { ancho, alto, flotante, activa, capas, cintas } de pintura.leerEstado(), la mezcla de la paleta y, si se
 // quiere, los últimos pasos de deshacer de pintura.leerPasos() (del más reciente al más viejo). De una capa que no cambió
 // (sin color) se usa lo que ya se había comprimido antes.
@@ -123,18 +174,7 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
     if (!c) break; // sin datos no hay cadena: el resto (más viejo) tampoco sirve
     guardados.push(c);
   }
-  const registro = {
-    version: VERSION,
-    fecha: Date.now(),
-    ancho: cuadro.ancho,
-    alto: cuadro.alto,
-    flotante: cuadro.flotante,
-    activa: cuadro.activa,
-    capas,
-    cintas: cuadro.cintas ?? [],
-    mezcla,
-    pasos: guardados,
-  };
+  const registro = armarRegistro(cuadro, mezcla, capas, guardados);
   await conTienda('readwrite', (t) => t.put(registro, CLAVE));
   const bytes = (c) => (c.color ? c.color.byteLength + c.altura.byteLength : 0);
   return capas.reduce((n, c) => n + bytes(c), 0) + guardados.reduce((n, c) => n + bytes(c), 0);
@@ -144,7 +184,11 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
 // cuadro.capas: las capas de abajo hacia arriba. pasos: los pasos de deshacer guardados, del más reciente al más viejo
 // (puede estar vacío), cada uno con la `capa` (id) a la que pertenece.
 export async function leerCuadro() {
-  const r = await conTienda('readonly', (t) => t.get(CLAVE));
+  return abrirRegistro(await conTienda('readonly', (t) => t.get(CLAVE)));
+}
+
+// Lo mismo, a partir de un registro ya leído (el del guardado automático o el de un cuadro de la galería).
+export async function abrirRegistro(r) {
   if (!r || (r.version !== 1 && r.version !== 2)) return null;
   const abrirBytes = async (gz, c, a) => {
     let color = new Uint8Array(c);
@@ -177,4 +221,35 @@ export async function leerCuadro() {
 
 export async function borrarCuadro() {
   await conTienda('readwrite', (t) => t.delete(CLAVE));
+}
+
+// ---- Las fotos del speedpaint del cuadro actual ----
+// Cada foto (un Blob chico) va con su propia clave 'f<id>', y la clave 'indice' dice cuáles son y en qué orden: así, al
+// sumar una foto solo se escribe esa foto, no todas.
+
+// `cambio`: { nuevas: [{ id, blob }], quitadas: [ids], ids: [todos los ids en orden], cada }
+export async function guardarProceso(cambio) {
+  await transaccion('proceso', 'readwrite', (tx) => {
+    const t = tx.objectStore('proceso');
+    for (const id of cambio.quitadas) t.delete(`f${id}`);
+    for (const f of cambio.nuevas) t.put(f.blob, `f${f.id}`);
+    return t.put({ ids: cambio.ids, cada: cambio.cada }, 'indice');
+  });
+}
+
+// Devuelve { fotos: [{ id, blob }], cada } o null si no hay nada.
+export async function leerProceso() {
+  return transaccion('proceso', 'readonly', (tx) => {
+    const t = tx.objectStore('proceso');
+    const indice = t.get('indice');
+    const pedidos = [];
+    indice.onsuccess = () => {
+      for (const id of indice.result?.ids ?? []) pedidos.push([id, t.get(`f${id}`)]);
+    };
+    return () => {
+      const ids = indice.result?.ids ?? [];
+      const fotos = pedidos.filter(([, p]) => p.result instanceof Blob).map(([id, p]) => ({ id, blob: p.result }));
+      return ids.length && fotos.length === ids.length ? { fotos, cada: indice.result.cada ?? 1 } : null;
+    };
+  });
 }

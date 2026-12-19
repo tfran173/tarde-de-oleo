@@ -134,6 +134,14 @@ Todo con capas, deshacer, autoguardado y bien en Android Chrome; cada herramient
 - La bandeja pasa a **13 herramientas**: en pantallas angostas (celular, tablet) va en **dos estantes**.
 **Prueba:** tender un horizonte con la cinta y pintar el cielo pasando por encima (borde recto), quitarla y deshacer; rascar con el pincel seco sobre madera o roca; alisar un empaste y ver que los surcos bajan pero la textura sigue; mover el deslizador de la esponja o el spray y ver el puntero cambiar; recargar la página.
 
+### 6j. Galería de cuadros y speedpaint ✅
+**Pedido de Tomas:**
+1. **Galería:** botón "Salvar en la galería" en la mesa; solo se guardan los cuadros que él salva, con un título. La galería muestra cada cuadro en un marco de madera con su placa, sobre una pared tranquila. Desde ahí: abrir para seguir pintando, cambiar el título, borrar (con confirmación) y bajar como imagen. IndexedDB con miniatura; avisar que si se borran los datos del navegador se pierden y ofrecer bajar.
+2. **Speedpaint:** la app graba el proceso mientras pinta (fotos del lienzo cada pocos trazos, liviano), se guarda con el cuadro, y desde la galería se ve el cuadro pintándose solo en cámara rápida y se baja el video (WebM con MediaRecorder). Con capas y deshacer. Sin frenar el pincel, en PC y Android Chrome.
+- Archivos nuevos: `src/proceso.js` (grabador, reproductor y video), `src/galeria.js` (la pantalla), `src/galeria-bd.js` (datos), `src/descarga.js`, `src/zip.js`, `pruebas/galeria.mjs`. `src/guardado.js` pasa a la base de datos versión 2 (seis tiendas; la de antes no se toca).
+- `pintura.capturarFoto(lado)`: la GPU achica el cuadro ya iluminado (un `blitFramebuffer`) y solo se leen los píxeles chicos.
+**Prueba:** pintar con capas, deshacer, salvar con título, ver el cuadro colgado, abrirlo, verlo pintarse y bajar imagen y video.
+
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
 
@@ -530,3 +538,25 @@ Prueba en Android y publicación en GitHub Pages.
 - **Tres volúmenes:** pintura, ambiente y gata, guardados aparte. Quien tenía un solo volumen lo conserva (pasa a los tres).
 - **Probado** con `node pruebas/sonido.mjs` (mide el audio en vivo). Los demás scripts de `pruebas/` siguen pasando.
 - **No probado:** oído humano real, parlantes de celular reales y Android Chrome de verdad (solo Chromium emulado como Pixel 7). No se usaron grabaciones reales: en Archive.org no encontré clips de pincel, espátula ni esponja con licencia CC0 confiable (la etiqueta de licencia de muchos archivos es falsa) y no puedo oírlos para elegir bien; quedó todo generado.
+
+
+## Registro de la galería y el speedpaint (6j)
+
+**Cómo quedó**
+- **Base de datos** (`tarde-de-oleo`, versión 2): `cuadro` (el guardado automático, como antes), `proceso` (las fotos del cuadro actual, una por clave más un índice, para escribir solo la foto nueva), y de la galería `galeria` (título, fecha, tamaño y miniatura: lo liviano que lee la pared), `galeria-datos` (las capas comprimidas con gzip, como el guardado automático), `galeria-imagen` (el PNG completo) y `galeria-proceso` (las fotos). Así abrir la galería no lee las capas. Un cuadro salvado no lleva el historial de deshacer.
+- **Cuándo se saca una foto** (`crearGrabador`): al cambiar el cuadro (trazo, deshacer, rehacer, capas) se cuenta; con 3 cambios (o si no hay ninguna foto) se saca 250 ms después, y si no tocaba, 1,5 s después del último cambio para que el final siempre quede. Si hay un trazo en marcha se espera (400 ms y reintenta), así que nunca se lee la GPU en medio de un trazo. Una foto igual a la anterior (huella FNV de todos los píxeles) no se guarda: cambiar de capa elegida o ocultar una capa vacía no suma nada. Con más de 90 fotos se tiran las alternas y se duplica el intervalo.
+- **Costo:** leer la GPU es un `blitFramebuffer` a 600 px de lado y un `readPixels` de ~0,9 MB (unos 3 ms con la GPU por software de la prueba); el JPEG lo codifica el navegador aparte. Cada foto pesa unos 20 a 60 KB.
+- **Reproductor:** decodifica cada foto justo antes de mostrarla (`createImageBitmap`) y deja lista la siguiente: nunca hay decenas de imágenes grandes en memoria. Dura 110 ms por foto, entre 2 y 14 s.
+- **Video:** un canvas con `captureStream(0)` y `requestFrame()` por foto, grabado con `MediaRecorder` en tiempo real (vp9 / vp8 / webm, o mp4 si es lo único). Se corta si la pestaña se esconde (el navegador frena los relojes y saldría roto).
+- **Lienzo nuevo** empieza un proceso nuevo; si se deshace, vuelve el cuadro con su proceso (`alLienzoNuevo` en `pintura.js`).
+- **Aviso antes de reemplazar:** se recuerda (en `localStorage`) si el lienzo tiene cambios que no están en la galería; solo entonces se pregunta al abrir otro cuadro.
+
+**Probado** (`pruebas/galeria.mjs`, PC 1280 x 800 y Pixel 7 emulado; Chromium con GPU por software): primera foto enseguida; 6 trazos dan 2 fotos; capas, deshacer y no repetir fotos; título obligatorio; pared con placa y aviso de que se pierden los datos; detalle; ver el proceso hasta el final; PNG bajado (cabecera válida); video WebM bajado (cabecera EBML, vp9 600 x 370 en PC y 264 x 600 en celular, que `ffprobe` lee); cambiar título; seguir pintando (con la pregunta si no está salvado, capas y proceso de vuelta); actualizar o guardar copia; `.zip` válido (`unzip -t`); recargar y que el proceso siga; borrar con confirmación (arrepentirse no borra); pared vacía; consola sin errores. Las demás pruebas (`capas`, y `fluidez` sin cambios apreciables) siguen igual. `npm run build` compila.
+
+**Pendiente / a tener en cuenta**
+- **No probado en un Android real:** ni el pincel con la galería en una GPU de gama media, ni el video ahí (en Android Chrome `MediaRecorder` con WebM vp8/vp9 debería andar, pero no lo vi). Si el video sale con poca calidad o falla, ver `grabarVideo` en `src/proceso.js` (`videoBitsPerSecond`, los formatos).
+- **El WebM de Chrome no trae la duración** en su cabecera (es normal con `MediaRecorder`): se reproduce bien, pero algunos reproductores no dejan adelantar.
+- **El video se graba en tiempo real** (10 s de cámara rápida = 10 s de espera) y con la pestaña a la vista.
+- Un cuadro salvado en una pantalla de otro tamaño (por ejemplo, al girar el celular) se abre pegado arriba a la izquierda, como ya pasaba con el guardado automático.
+- La galería es de este navegador: no se comparte entre aparatos ni con otro navegador del mismo aparato. "Bajar todos" y "Bajar imagen" son la copia de seguridad; no hay un botón para volver a subir imágenes.
+- Un cuadro con muchas capas y mucha pintura pesa varios megas (guarda cada capa completa con su relieve); el navegador pide almacenamiento persistente al empezar, pero puede negarlo.

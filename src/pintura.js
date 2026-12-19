@@ -498,7 +498,7 @@ export function infoHerramienta(nombre) {
   };
 }
 
-export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alCambiarCapas = null, alCambiarCintas = null, alModificar = null } = {}) {
+export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alCambiarCapas = null, alCambiarCintas = null, alModificar = null, alLienzoNuevo = null } = {}) {
   // Cuántas cerdas caben a lo largo de cada pincel.
   for (const c of Object.values(PINCELES)) { c.tamanoInicial ??= c.tamano; c.cerdas = cerdasDe(c); }
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
@@ -1648,10 +1648,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     capas.push(vacia);
     activar(vacia);
     aplicarCintas([]); // un lienzo nuevo no trae cinta
+    alLienzoNuevo?.('nuevo'); // (el speedpaint empieza de cero; si se deshace, vuelve el de antes)
     terminarCambioDeCapas({
       id: ++idPaso, tipo: 'capas', refs: [...antes, vacia],
-      deshacer() { capas.length = 0; capas.push(...antes); activar(activaAntes); aplicarCintas(cintasAntes); capasCambiaron(); },
-      rehacer() { capas.length = 0; capas.push(vacia); activar(vacia); aplicarCintas([]); capasCambiaron(); },
+      deshacer() { capas.length = 0; capas.push(...antes); activar(activaAntes); aplicarCintas(cintasAntes); alLienzoNuevo?.('deshecho'); capasCambiaron(); },
+      rehacer() { capas.length = 0; capas.push(vacia); activar(vacia); aplicarCintas([]); alLienzoNuevo?.('rehecho'); capasCambiaron(); },
     });
   }
 
@@ -1719,6 +1720,43 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     return new Promise((resolver, rechazar) => {
       hoja.toBlob((b) => (b ? resolver(b) : rechazar(new Error('No se pudo crear el PNG'))), 'image/png');
     });
+  }
+
+  // Una foto chica del cuadro tal como se ve (con relieve y luz). La GPU la achica (un blit) y solo se lee lo chico: así
+  // es liviana incluso en un celular. Sirve para la miniatura de la galería y para las fotos del speedpaint.
+  // Devuelve { w, h, datos } (RGBA de arriba hacia abajo), con el lado mayor de a lo más `maxLado` píxeles.
+  let fboFoto = null;
+  let texFoto = null;
+  let fotoW = 0;
+  let fotoH = 0;
+  function capturarFoto(maxLado = 540) {
+    ponerAlDia();
+    const esc = Math.min(1, maxLado / Math.max(ancho, alto));
+    const w = Math.max(1, Math.round(ancho * esc));
+    const h = Math.max(1, Math.round(alto * esc));
+    if (!fboFoto || fotoW !== w || fotoH !== h) {
+      if (texFoto) gl.deleteTexture(texFoto);
+      fboFoto ??= gl.createFramebuffer();
+      texFoto = crearTextura(fmtColor, w, h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboFoto);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFoto, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      fotoW = w;
+      fotoH = h;
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboLuz);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fboFoto);
+    gl.blitFramebuffer(0, 0, ancho, alto, 0, 0, w, h, gl.COLOR_BUFFER_BIT, esc < 1 ? gl.LINEAR : gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboFoto);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
+    const crudo = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, crudo);
+    const datos = new Uint8ClampedArray(w * h * 4);
+    const fila = w * 4;
+    for (let y = 0; y < h; y++) datos.set(crudo.subarray((h - 1 - y) * fila, (h - y) * fila), y * fila);
+    return { w, h, datos };
   }
 
   // Decimales de 32 bits a 16 bits (la altura se guarda en la mitad de espacio).
@@ -1979,7 +2017,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
 
   return {
     empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel, cargarPincel,
-    guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, leerEstado, cargarEstado, leerPasos, cargarPasos,
+    guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, capturarFoto, leerEstado, cargarEstado, leerPasos, cargarPasos,
     agregarCapa, borrarCapa, activarCapa, fijarVisible, moverCapa, tomarColor,
     fijarTamano, tamanoDe: (nombre) => PINCELES[nombre]?.tamano ?? null,
     ponerCinta, quitarCinta, quitarCintas, voltearCinta, cintaCerca, cintas: () => copiaCintas(), maxCintas: MAX_CINTAS, anchoCinta: ANCHO_CINTA,
