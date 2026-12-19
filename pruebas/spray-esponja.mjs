@@ -89,14 +89,19 @@ const YC = 100;
 await pagina.evaluate(() => window.__mesa.abrir());
 await espera(800);
 for (const h of ['esponja', 'spray']) {
+  await pagina.click('#familia-efectos'); // las herramientas van en familias: se muestra la que toca
   const b = pagina.locator(`[data-pincel="${h}"]`);
   await b.scrollIntoViewIfNeeded();
   if (movil) await b.tap(); else await b.click();
   await espera(100);
   ok((await b.getAttribute('aria-pressed')) === 'true' && (await P('herramienta')) === h, `el botón de la bandeja elige ${h}`);
 }
-const anchos = await pagina.evaluate(() => [...document.querySelectorAll('#pinceles .pincel')].map((b) => Math.round(b.getBoundingClientRect().width)));
-ok(anchos.length === 13 && anchos.every((w) => w >= 36), `la bandeja tiene 13 herramientas (en uno o dos estantes), todas de 36 px o más de ancho (${anchos.join(',')})`);
+const anchos = [];
+for (const f of ['pinceles', 'espatulas', 'efectos', 'utilidades']) {
+  await pagina.click(`#familia-${f}`);
+  anchos.push(...(await pagina.evaluate(() => [...document.querySelectorAll('#pinceles .estante:not([hidden]) .pincel')].map((b) => Math.round(b.getBoundingClientRect().width)))));
+}
+ok(anchos.length === 13 && anchos.every((w) => w >= 40), `las 4 familias suman 13 herramientas, todas de 40 px o más de ancho (${anchos.join(',')})`);
 ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sin scroll horizontal');
 await pagina.reload();
 await pagina.waitForFunction(() => !document.getElementById('empezar').disabled);

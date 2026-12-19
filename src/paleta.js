@@ -53,7 +53,12 @@ function tono(hex, k) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () => 'redondo', colorInicial = 'ocre' } = {}) {
+// Qué voz usa cada herramienta al pasar por la paleta (sonido.js). null = esa herramienta no hace nada ahí, así que no suena.
+const VOZ_EN_PALETA = { borrador: 'borrador', secador: 'secador', cuentagotas: null, alisador: null, cinta: null };
+
+// `sonido` (opcional): { empezar(id, voz), mover(id, punto, espesor), terminar(id), gota() }. La paleta no sabe de audio:
+// solo avisa qué voz toca, dónde va la mano y cuánta pintura hay debajo (0 madera, 1 pintura gruesa).
+export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () => 'redondo', colorInicial = 'ocre', sonido = null } = {}) {
   const ctx = canvas.getContext('2d');
   const mezcla = crearMezcla(COLUMNAS, FILAS);
 
@@ -322,7 +327,14 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
     alCambiar?.();
   }
 
-  let arrastre = null; // { id, ultimo: {x, y}, resto }
+  let arrastre = null; // { id, ultimo: {x, y}, resto, voz }
+
+  const vozDe = (h) => (h in VOZ_EN_PALETA ? VOZ_EN_PALETA[h] : 'mezcla');
+  // Cuánta pintura hay bajo la herramienta en el punto p (virtual). Sobre una bolita de color, pintura fresca y gruesa.
+  function espesorEn(p, herramienta) {
+    if (bolaEn(p) >= 0) return 0.85;
+    return mezcla.espesor(p.x / CELDA, p.y / CELDA, RADIO_MEZCLA[herramienta] / CELDA, esValida);
+  }
 
   function estampar(p, dir, primera) {
     const herramienta = pincel();
@@ -341,7 +353,7 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
     // El cuentagotas carga el pincel con lo que toca: una bolita o el color de la mezcla (si ahí hay pintura).
     if (herramienta === 'cuentagotas') {
       const bola = bolaEn(p);
-      if (bola >= 0) { cargarDeBola(bola, true); return; }
+      if (bola >= 0) { cargarDeBola(bola, true); sonido?.gota?.(); return; }
       const muestra = mezcla.muestrear(cx, cy, radio, esValida);
       if (muestra) {
         brocha.color = muestra.color;
@@ -349,6 +361,7 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
         bolaElegida = -1;
         avisar();
         alCambiar?.();
+        sonido?.gota?.();
       }
       return;
     }
@@ -376,9 +389,15 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
     if (arrastre) return;
     try { canvas.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
     const p = aVirtual(e);
-    arrastre = { id: e.pointerId, ultimo: p, resto: 0, dir: { x: 1, y: 0 } };
+    const herramienta = pincel();
+    arrastre = { id: e.pointerId, ultimo: p, resto: 0, dir: { x: 1, y: 0 }, voz: vozDe(herramienta), herramienta };
     puntero = p;
+    const espesor0 = arrastre.voz ? espesorEn(p, herramienta) : 0; // la pintura que había antes de este toque
     estampar(p, arrastre.dir, true);
+    if (arrastre.voz) {
+      sonido?.empezar?.(`paleta-${e.pointerId}`, arrastre.voz);
+      sonido?.mover?.(`paleta-${e.pointerId}`, { x: e.clientX, y: e.clientY, p: tocar(e) }, espesor0);
+    }
     pedirDibujo();
     e.preventDefault();
   });
@@ -405,12 +424,21 @@ export function crearPaleta(canvas, botones, { alCargar, alCambiar, pincel = () 
       arrastre.resto = dist - (t - paso);
       arrastre.ultimo = p;
     }
+    if (arrastre && e.pointerId === arrastre.id && arrastre.voz) {
+      sonido?.mover?.(`paleta-${e.pointerId}`, { x: e.clientX, y: e.clientY, p: tocar(e) }, espesorEn(arrastre.ultimo, arrastre.herramienta));
+    }
     pedirDibujo();
     if (arrastre) e.preventDefault();
   });
 
+  // Presión del lápiz (el mouse y el dedo valen 1).
+  const tocar = (e) => (e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 1);
+
   function soltar(e) {
-    if (arrastre && e.pointerId === arrastre.id) arrastre = null;
+    if (arrastre && e.pointerId === arrastre.id) {
+      if (arrastre.voz) sonido?.terminar?.(`paleta-${e.pointerId}`);
+      arrastre = null;
+    }
     if (e.pointerType !== 'mouse') puntero = null;
     pedirDibujo();
     alCambiar?.(); // la mezcla pudo cambiar: el guardado automático lo anota

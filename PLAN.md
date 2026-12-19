@@ -47,6 +47,7 @@ Una etapa por conversación.
 | 6g | Spray (aerógrafo) y esponja | ✅ Hecha (en revisión, pull request abierto) |
 | 6h | Cinta de pintor, pincel seco, alisador, tamaño ajustable y puntero real | ✅ Hecha (en revisión, pull request abierto) |
 | 6i | Pulir los sonidos: una voz por herramienta, ambientes nuevos que no se cortan, ronroneo audible y tres volúmenes | ✅ Hecha (en revisión, pull request abierto) |
+| 6j | Pulido: sonido al mezclar en la paleta, herramientas en familias, retoques de dibujo y guía de la primera vez | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅

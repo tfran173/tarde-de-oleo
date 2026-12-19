@@ -1,7 +1,8 @@
 // Tarde de Óleo — Sonido, todo generado en vivo con Web Audio. No hay archivos de audio.
 //
 // Tres canales, cada uno con su propio volumen (se guardan aparte):
-//  · pintura: el roce de cada herramienta, el secador, el spray, la cinta y el cuentagotas.
+//  · pintura: el roce de cada herramienta, el secador, el spray, la cinta y el cuentagotas, y el roce espeso de mezclar
+//    en la paleta de madera (suena más grave y húmedo cuanta más pintura hay debajo, y más fuerte cuanto más rápido).
 //  · ambiente: música suave, tarde con pájaros, lluvia o chimenea (o nada).
 //  · gata: el ronroneo.
 //
@@ -51,6 +52,10 @@ const SONIDO_PINCEL = {
   // El borrador es goma: un roce sordo y medio opaco, con algún chirrido.
   borrador: { centro: [450, 1300], q: 0.7, techo: 2600, ganancia: 2.8, vel: 380, grano: 0.3, rapidez: 1.0,
     cuerpo: 0.7, tics: { g: 0.35, f: 2800, q: 0.8, d: [0.5, 1.3] } },
+  // Mezclar en la paleta: pintura espesa que se arrastra sobre madera. Grave y húmeda, con empujones lentos (agarra y suelta).
+  // madera: lo que queda cuando no hay pintura debajo (un roce de madera seca, muy bajito). Cuanta más pintura, más espeso suena.
+  mezcla: { centro: [190, 560], q: 0.5, techo: 1400, ganancia: 1.9, vel: 240, grano: 0.28, rapidez: 1.2, madera: 0.28,
+    cuerpo: 0.6, tics: { g: 0.14, f: 1300, q: 0.7, d: [0.4, 1.0] }, grave: { g: 1.0, f: 300, amp: 0.55, r: 0.9 } },
   // La cinta al tenderla: papel que se despega, un crujido fino y rápido.
   cinta: { centro: [1700, 3300], q: 0.9, techo: 5200, ganancia: 4.0, vel: 380, grano: 0.72, rapidez: 3.4,
     cuerpo: 0.3, tics: { g: 1.0, f: 3300, q: 0.7, d: [1.2, 2.6] } },
@@ -1235,7 +1240,7 @@ export function crearSonido({ volumenes = {}, silenciado = false, ambiente = 'mu
 
   function toque(pincel, humedad, presion = 1) {
     if (!listo()) return;
-    const f = ({ plano: 900, esponja: 380, seco: 1500, alisador: 520, espatula: 420, grande: 480, fino: 1500 }[pincel] ?? 600) + (1 - humedad) * 500;
+    const f = ({ plano: 900, esponja: 380, seco: 1500, alisador: 520, espatula: 420, grande: 480, fino: 1500, mezcla: 340 }[pincel] ?? 600) + (1 - humedad) * 500;
     const nivel = 0.5 * (0.6 + 0.4 * humedad) * (0.6 + 0.4 * presion) * azar(0.85, 1.15);
     rafaga({ dur: 0.07, tipo: 'lowpass', f: f * azar(0.9, 1.15), q: 0.6, nivel, ataque: 0.006 });
     if (pincel === 'esponja') silbo({ f0: azar(260, 340), f1: azar(520, 700), dur: 0.05, nivel: 0.12 });
@@ -1365,7 +1370,8 @@ export function crearSonido({ volumenes = {}, silenciado = false, ambiente = 'mu
     const color = mejor.tono * mejor.brillo * (1 + 0.1 * mejor.deriva) * (0.88 + 0.24 * mejor.p); // más presión, más claro
     const centro = (P.centro[0] + (P.centro[1] - P.centro[0]) * vel) * (0.85 + 0.5 * seco) * color;
     const techo = P.techo * (0.55 + 0.6 * seco) * color;
-    const gan = P.ganancia * Math.pow(vel, 0.9) * (0.5 + 0.5 * mejor.p) * (0.8 + 0.2 * h) * mejor.firmeza * (1 + 0.1 * mejor.deriva);
+    const sobreMadera = P.madera === undefined ? 1 : P.madera + (1 - P.madera) * Math.min(1, h * 1.25); // sin pintura debajo, solo madera
+    const gan = P.ganancia * Math.pow(vel, 0.9) * (0.5 + 0.5 * mejor.p) * (0.8 + 0.2 * h) * mejor.firmeza * (1 + 0.1 * mejor.deriva) * sobreMadera;
     voz.banda.frequency.setTargetAtTime(centro, t0, 0.05);
     voz.banda.Q.setTargetAtTime(P.q + 0.5 * seco, t0, 0.1);
     voz.techo.frequency.setTargetAtTime(techo, t0, 0.08);
@@ -1410,6 +1416,7 @@ export function crearSonido({ volumenes = {}, silenciado = false, ambiente = 'mu
       if (t.pincel === 'alisador') rafaga({ dur: 0.03, f: azar(2200, 3200), q: 5, nivel: 0.1 * nivel, pan: t.pan });
       else if (t.pincel === 'espatula') rafaga({ dur: 0.07, tipo: 'lowpass', f: 330, q: 0.7, nivel: 0.22 * nivel, pan: t.pan });
       else if (t.pincel === 'esponja') silbo({ f0: azar(250, 350), f1: azar(500, 800), dur: 0.05, nivel: 0.1 * nivel, pan: t.pan });
+      else if (t.pincel === 'mezcla') rafaga({ dur: 0.07, tipo: 'lowpass', f: azar(300, 520), q: 0.7, nivel: 0.16 * nivel * (0.3 + 0.7 * h), pan: t.pan });
       else if (t.pincel !== 'cinta') rafaga({ dur: 0.04, f: azar(1500, 3200), q: 1, nivel: 0.1 * nivel * (1.3 - h * 0.5), pan: t.pan });
     }
     const tasa = (cual) => Math.random() < cual * vel * dtS;
@@ -1423,6 +1430,9 @@ export function crearSonido({ volumenes = {}, silenciado = false, ambiente = 'mu
       rafaga({ t: ctx.currentTime + azar(0, 0.03), dur: 0.02, f: azar(2600, 5200), q: 1.2, nivel: azar(0.04, 0.12) * nivel, pan: t.pan });
     } else if (t.pincel === 'espatula' && tasa(2.5)) { // la pintura gruesa se despega un poco
       rafaga({ t: ctx.currentTime + azar(0, 0.03), dur: 0.06, tipo: 'lowpass', f: azar(250, 480), q: 0.7, nivel: 0.1 * nivel, pan: t.pan });
+    } else if (t.pincel === 'mezcla' && h > 0.3 && tasa(3.5)) { // la pintura espesa se despega un poco de la madera
+      rafaga({ t: ctx.currentTime + azar(0, 0.03), dur: 0.07, tipo: 'lowpass', f: azar(180, 420), q: 0.7, nivel: 0.14 * nivel * h, pan: t.pan });
+      if (h > 0.6 && Math.random() < 0.35) silbo({ t: ctx.currentTime + azar(0, 0.04), f0: azar(170, 260), f1: azar(320, 560), dur: azar(0.04, 0.08), nivel: 0.05 * h, pan: t.pan });
     } else if (t.pincel === 'grande' && tasa(3)) { // cerdas gruesas que se abren
       rafaga({ t: ctx.currentTime + azar(0, 0.03), dur: 0.05, f: azar(700, 1400), q: 0.8, nivel: 0.07 * nivel, pan: t.pan });
     }
