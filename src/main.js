@@ -98,19 +98,34 @@ try {
 
 const estabilizador = crearEstabilizador();
 
-// ---- Sonido: volumen y silencio (se recuerdan en este navegador) ----
+// ---- Sonido: tres volúmenes (pintura, ambiente, gata), silencio y ambiente elegido (se recuerdan en este navegador) ----
 
-function leerVolumen() {
+const CANALES_SONIDO = ['pintura', 'ambiente', 'gata'];
+const AMBIENTES = ['musica', 'tarde', 'lluvia', 'chimenea', 'ninguno'];
+const NOMBRES_AMBIENTE = { musica: 'Música suave', tarde: 'Tarde con pájaros', lluvia: 'Lluvia', chimenea: 'Chimenea', ninguno: 'Sin ambiente' };
+const NOMBRES_CANAL = { pintura: 'Pintura', ambiente: 'Ambiente', gata: 'Gata' };
+const VOLUMEN_INICIAL = { pintura: 65, ambiente: 50, gata: 70 };
+
+function leerVolumen(canal) {
   try {
-    const v = Number(localStorage.getItem('volumen'));
-    return localStorage.getItem('volumen') !== null && v >= 0 && v <= 100 ? v / 100 : 0.6;
+    let bruto = localStorage.getItem(`vol-${canal}`);
+    // Quien ya usaba la app tenía un solo volumen: pasa a valer para la pintura y el ambiente, y la gata no baja de su nivel.
+    if (bruto === null && localStorage.getItem('volumen') !== null) {
+      const viejo = Number(localStorage.getItem('volumen'));
+      if (viejo >= 0 && viejo <= 100) bruto = String(canal === 'gata' ? Math.max(viejo, VOLUMEN_INICIAL.gata) : viejo);
+    }
+    const v = Number(bruto);
+    return bruto !== null && v >= 0 && v <= 100 ? v : VOLUMEN_INICIAL[canal];
   } catch {
-    return 0.6;
+    return VOLUMEN_INICIAL[canal];
   }
 }
+const volumenes = Object.fromEntries(CANALES_SONIDO.map((c) => [c, leerVolumen(c)]));
+let ambienteActual = leer('ambiente', AMBIENTES, 'musica');
 const sonido = crearSonido({
-  volumen: leerVolumen(),
+  volumenes: Object.fromEntries(CANALES_SONIDO.map((c) => [c, volumenes[c] / 100])),
   silenciado: leer('silencio', ['si', 'no'], 'no') === 'si',
+  ambiente: ambienteActual,
 });
 if (import.meta.env.DEV) window.__sonido = sonido;
 
@@ -147,6 +162,7 @@ const gata = crearGata(document.getElementById('gata'), {
   // Pasea solo con la bienvenida cerrada y la mesa cerrada del todo (ni a medio camino).
   puedePasear: () => bienvenida.classList.contains('cerrada'),
   mesaViva: () => mesaTrabajo.estaAbierta() || mesaTrabajo.progreso() > 0.02,
+  alTocar: () => sonido.acariciar(), // si está ronroneando, ronronea más fuerte unos segundos
 });
 if (import.meta.env.DEV) window.__gata = gata;
 conectarGrupo('.pelaje[data-pelaje]', 'pelaje', leer('pelaje', PELAJES, 'calico'), (v) => {
@@ -165,9 +181,15 @@ mostrarRonroneo();
 botonRonroneo.addEventListener('click', () => {
   ronroneando = !ronroneando;
   guardar('ronroneo', ronroneando ? 'si' : 'no');
+  // Encender el ronroneo con el sonido apagado no se oiría: se sube lo necesario para que se oiga, y se avisa.
+  let aviso2 = '';
+  if (ronroneando) {
+    if (silenciado) { silenciado = false; sonido.fijarSilencio(false); guardar('silencio', 'no'); aviso2 = ' (se quitó el silencio)'; }
+    if (volumenes.gata === 0) { fijarCanal('gata', VOLUMEN_INICIAL.gata); aviso2 = ' (subí su volumen)'; }
+    mostrarSonido();
+  }
   mostrarRonroneo();
-  const sinSonido = silenciado || volumenActual === 0;
-  avisarSuave(ronroneando ? (sinSonido ? 'Ronroneo activado (el sonido está silenciado)' : 'Ronroneo activado') : 'Ronroneo apagado', 1800);
+  avisarSuave(ronroneando ? `Ronroneo activado${aviso2}` : 'Ronroneo apagado', 1800);
 });
 
 // ---- Tamaño de las herramientas (se recuerda en este navegador) ----
@@ -328,6 +350,7 @@ function terminarGota() {
   const hex = goteo.hex;
   goteo = null;
   if (hex) {
+    sonido.gota('listo');
     avisarSuave(`Color tomado ${hex.toUpperCase()}`, 1400);
     elegirHerramienta(herramientaAnterior); // vuelve al pincel de antes, listo para pintar con ese color
   } else {
@@ -392,6 +415,8 @@ lienzo.addEventListener('pointerdown', (e) => {
     if (goteo) return;
     try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
     goteo = { id: e.pointerId, hex: null };
+    sonido.despertar();
+    sonido.gota('sorber');
     tomarGota(e);
     pista.classList.add('oculta');
     e.preventDefault();
@@ -516,33 +541,37 @@ document.getElementById('limpiar').addEventListener('click', () => {
 });
 if (import.meta.env.DEV) window.__paleta = paleta;
 
-// ---- Botón de silencio y volumen ----
+// ---- Botón de silencio, tres volúmenes y ambiente ----
 
 const botonSonido = document.getElementById('sonido-boton');
-const barraVolumen = document.getElementById('volumen');
+const barras = Object.fromEntries(CANALES_SONIDO.map((c) => [c, document.getElementById(`volumen-${c}`)]));
 let silenciado = leer('silencio', ['si', 'no'], 'no') === 'si';
-let volumenActual = Math.round(leerVolumen() * 100);
+
+const sinSonidoTotal = () => silenciado || CANALES_SONIDO.every((c) => volumenes[c] === 0);
 
 function mostrarSonido() {
-  // Con el volumen en cero también se ve el icono de silencio.
-  const sinSonido = silenciado || volumenActual === 0;
-  botonSonido.setAttribute('aria-pressed', String(sinSonido));
-  barraVolumen.value = String(volumenActual);
-  barraVolumen.style.setProperty('--lleno', `${volumenActual}%`);
-  barraVolumen.setAttribute('aria-valuetext', `${volumenActual} por ciento`);
+  // Con todos los volúmenes en cero también se ve el icono de silencio.
+  botonSonido.setAttribute('aria-pressed', String(sinSonidoTotal()));
+  for (const c of CANALES_SONIDO) {
+    const b = barras[c];
+    b.value = String(volumenes[c]);
+    b.style.setProperty('--lleno', `${volumenes[c]}%`);
+    b.setAttribute('aria-valuetext', `${volumenes[c]} por ciento`);
+  }
 }
 mostrarSonido();
 
+function fijarCanal(canal, valor) {
+  volumenes[canal] = valor;
+  sonido.fijarVolumen(canal, valor / 100);
+  guardar(`vol-${canal}`, String(valor));
+}
+
 botonSonido.addEventListener('click', () => {
-  const estabaSinSonido = silenciado || volumenActual === 0;
-  if (estabaSinSonido) {
+  if (sinSonidoTotal()) {
     silenciado = false;
-    // Si el volumen estaba en cero, al activar el sonido sube a un nivel suave.
-    if (volumenActual === 0) {
-      volumenActual = 40;
-      sonido.fijarVolumen(0.4);
-      guardar('volumen', String(volumenActual));
-    }
+    // Si todo estaba en cero, al activar el sonido suben a un nivel suave.
+    if (CANALES_SONIDO.every((c) => volumenes[c] === 0)) for (const c of CANALES_SONIDO) fijarCanal(c, 40);
   } else {
     silenciado = true;
   }
@@ -552,17 +581,26 @@ botonSonido.addEventListener('click', () => {
   aviso.textContent = silenciado ? 'Sonido silenciado' : 'Sonido activado';
 });
 
-barraVolumen.addEventListener('input', () => {
-  volumenActual = Number(barraVolumen.value);
-  sonido.fijarVolumen(volumenActual / 100);
-  guardar('volumen', String(volumenActual));
-  // Mover el volumen hacia arriba quita el silencio.
-  if (silenciado && volumenActual > 0) {
-    silenciado = false;
-    sonido.fijarSilencio(false);
-    guardar('silencio', 'no');
-  }
-  mostrarSonido();
+for (const c of CANALES_SONIDO) {
+  barras[c].addEventListener('input', () => {
+    fijarCanal(c, Number(barras[c].value));
+    // Mover un volumen hacia arriba quita el silencio.
+    if (silenciado && volumenes[c] > 0) {
+      silenciado = false;
+      sonido.fijarSilencio(false);
+      guardar('silencio', 'no');
+    }
+    mostrarSonido();
+  });
+}
+if (import.meta.env.DEV) window.__volumenes = volumenes;
+
+// El ambiente: música suave, tarde con pájaros, lluvia, chimenea o ninguno.
+conectarGrupo('[data-ambiente]', 'ambiente', ambienteActual, (v) => {
+  ambienteActual = v;
+  sonido.elegirAmbiente(v);
+  guardar('ambiente', v);
+  if (iniciado) avisarSuave(NOMBRES_AMBIENTE[v], 1400);
 });
 
 // ---- Avisos suaves ----

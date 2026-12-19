@@ -90,6 +90,7 @@ node pruebas/spray-esponja.mjs --movil
 node pruebas/cinta.mjs              # la cinta de pintor: borde recto, quitar, deshacer, capas, recargar y gestos
 node pruebas/cinta.mjs --movil
 node pruebas/herramientas-nuevas.mjs   # pincel seco, alisador, deslizador de tamaño, puntero y sonidos
+node pruebas/sonido.mjs               # una voz por herramienta, tres volúmenes, ambientes, ronroneo
 node pruebas/herramientas-nuevas.mjs --movil
 node pruebas/mesa-pantallas.mjs     # la mesa con 13 herramientas en 7 tamaños de pantalla (celulares, tablets, PC)
 node pruebas/fluidez.mjs            # mide la fluidez al pintar con la CPU frenada (PC; también con --movil)
