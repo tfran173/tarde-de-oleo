@@ -65,6 +65,17 @@ Para pintar encima sin pasarte, con bordes rectos (un horizonte, un marco).
 - El pelaje (calicó, esmoquin, naranja, gris o negra) se elige en la mesa, en la sección "Gata".
 - Para ver el paseo sin esperar, con `npm run dev` abre la consola del navegador y escribe `__gata.pasear()`.
 
+## Galería y speedpaint
+
+- En la mesa, abajo, hay dos botones: **Salvar en la galería** y **Ver la galería** (también está en la pantalla de bienvenida). Solo se guardan los cuadros que tú salvas: al tocar el botón te pide un **título**.
+- La galería es una pared tranquila: cada cuadro cuelga en un **marco de madera** con su **placa** (el título) debajo. Toca uno para abrirlo:
+  - **Seguir pintando** lo pone en el lienzo con sus capas (el historial de deshacer empieza de cero). Si lo que hay en el lienzo no está salvado, antes te avisa.
+  - **Cambiar título**, **Borrar** (pide confirmación), **Bajar imagen** (PNG a tamaño completo) y **Bajar todos** (un solo `.zip` con todas las imágenes).
+  - Si salvas un cuadro que ya está en la galería, puedes **actualizarlo** o **guardar una copia** aparte.
+- Los cuadros viven en **IndexedDB**, solo en este navegador: si borras los datos del navegador, se pierden. La galería lo avisa y ofrece bajar una copia.
+- **Speedpaint:** mientras pintas, la app saca fotos chicas del cuadro (600 px de lado, JPEG): una cada 3 cambios (trazos, deshacer, capas…) y siempre con la mano quieta, nunca en medio de un trazo. No guarda fotos repetidas y, si llegan a 90, tira las alternas (el video queda parejo, solo más corto). Con capas y deshacer funciona igual, porque cada foto es el cuadro como se ve en ese momento. Al salvar, el proceso se guarda con el cuadro; también sobrevive a recargar la página.
+- En la galería, **Ver cómo se pintó** muestra el cuadro pintándose solo en cámara rápida (de 2 a 14 segundos, con pausa y barra para adelantar) y **Bajar video** lo graba con `MediaRecorder` (WebM en Chrome; dura lo mismo que la cámara rápida más un momento con el cuadro terminado).
+
 ## Deshacer
 
 - **PC:** Ctrl+Z, Ctrl+Mayús+Z (o Ctrl+Y) y los botones de la mesa.
@@ -84,6 +95,8 @@ Los scripts de `pruebas/` abren la app en Chrome (con [Playwright](https://playw
 node pruebas/secador-borde.mjs      # el secador no oscurece la orilla de la pintura
 node pruebas/capas.mjs              # capas: ver, ocultar, ordenar, deshacer, guardar y recargar
 node pruebas/capas.mjs --movil      # lo mismo en un celular emulado
+node pruebas/galeria.mjs            # galería y speedpaint: salvar, abrir, título, borrar, imagen, video, .zip, recargar
+node pruebas/galeria.mjs --movil
 node pruebas/espatula-gotero.mjs    # la espátula (gruesa y plana) y el gotero
 node pruebas/spray-esponja.mjs      # el spray (nube que se acumula y mezcla) y la esponja (porosa, con relieve)
 node pruebas/spray-esponja.mjs --movil

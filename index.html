@@ -419,6 +419,14 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="15" rx="1.5" /><path d="M12 9 V15 M9 12 H15" /></svg>
                 <span>Lienzo nuevo</span>
               </button>
+              <button type="button" id="guardar-galeria" class="barra-galeria" title="Salvar este cuadro en la galería" aria-label="Salvar este cuadro en la galería">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><rect x="6.5" y="7.5" width="11" height="9" rx="0.5" /><path d="M8 15 L11 11.5 L13 13.5 L14.5 12 L16 15" /></svg>
+                <span>Salvar en la galería</span>
+              </button>
+              <button type="button" id="abrir-galeria" class="barra-galeria" title="Ver los cuadros salvados" aria-label="Abrir la galería de cuadros">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="8" height="10" rx="1" /><rect x="13.5" y="4" width="7" height="6" rx="1" /><rect x="13.5" y="12" width="7" height="8" rx="1" /><rect x="3.5" y="16" width="8" height="4" rx="1" /></svg>
+                <span>Ver la galería</span>
+              </button>
             </div>
 
             <div id="sonido" role="group" aria-label="Sonido">
@@ -550,8 +558,92 @@
           <button type="button" id="empezar" disabled>Empezar a pintar</button>
           <p id="bienvenida-nota" class="nota">Suena el roce del pincel y un ambiente suave. Puedes silenciarlo en la mesa de abajo.</p>
           <p id="bienvenida-guardado" class="nota guardado" hidden>Tu cuadro sigue donde lo dejaste.</p>
+          <button type="button" id="bienvenida-galeria" class="enlace" disabled>Ver mi galería</button>
         </div>
       </div>
+
+      <!-- La galería: una pared tranquila con los cuadros que salvaste, cada uno en su marco de madera con su placa. -->
+      <section id="galeria" class="cerrada" role="dialog" aria-modal="true" aria-labelledby="galeria-titulo" inert>
+        <header class="gal-cabecera">
+          <button type="button" id="galeria-volver" class="gal-boton" aria-label="Volver al lienzo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 L8.5 12 L14.5 18" /></svg>
+            <span>Volver al lienzo</span>
+          </button>
+          <h2 id="galeria-titulo">Galería</h2>
+          <button type="button" id="galeria-todo" class="gal-boton" aria-label="Bajar todos los cuadros" title="Bajar todos los cuadros en un solo archivo .zip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 V14.5 M7.8 10.6 L12 14.8 L16.2 10.6" /><path d="M5 15.5 V19 H19 V15.5" /></svg>
+            <span>Bajar todos</span>
+          </button>
+        </header>
+
+        <div id="galeria-pared" class="gal-vista">
+          <p class="gal-aviso" id="galeria-aviso">
+            Tus cuadros se guardan solo en este navegador, no en internet. Si borras los datos del navegador, se pierden.
+            Baja una copia de los que quieras conservar.
+          </p>
+          <p id="galeria-estado" class="gal-estado" role="status" aria-live="polite" hidden></p>
+          <ul id="galeria-lista" class="gal-lista"></ul>
+          <p id="galeria-vacia" class="gal-vacia" hidden>
+            La pared está vacía.<br />Pinta algo y toca «Salvar en la galería» en la mesa de trabajo.
+          </p>
+          <p id="galeria-cargando" class="gal-vacia" hidden>Colgando los cuadros…</p>
+        </div>
+
+        <div id="galeria-detalle" class="gal-vista" hidden>
+          <button type="button" id="detalle-atras" class="gal-boton gal-atras">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 L8.5 12 L14.5 18" /></svg>
+            <span>Todos los cuadros</span>
+          </button>
+          <figure class="gal-figura" id="detalle-figura">
+            <div class="gal-marco"><div class="gal-paspartu">
+              <img id="detalle-imagen" alt="" />
+              <canvas id="detalle-video" hidden></canvas>
+            </div></div>
+            <figcaption class="gal-placa" id="detalle-titulo"></figcaption>
+          </figure>
+          <div id="detalle-control" class="gal-control" hidden>
+            <button type="button" id="video-pausa" class="gal-boton redondo" aria-label="Pausar"></button>
+            <input type="range" id="video-barra" min="0" max="1" step="1" value="0" aria-label="Avance del cuadro pintándose" />
+            <button type="button" id="video-otra" class="gal-boton redondo" aria-label="Verlo otra vez" title="Verlo otra vez">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 A7 7 0 1 0 8 6.2 M5 4.5 V8.5 H9" /></svg>
+            </button>
+          </div>
+          <div class="gal-acciones" role="group" aria-label="Qué hacer con este cuadro">
+            <button type="button" id="detalle-pintar" class="gal-boton primario">Seguir pintando</button>
+            <button type="button" id="detalle-ver" class="gal-boton">Ver cómo se pintó</button>
+            <button type="button" id="detalle-imagen-bajar" class="gal-boton">Bajar imagen</button>
+            <button type="button" id="detalle-video-bajar" class="gal-boton">Bajar video</button>
+            <button type="button" id="detalle-titulo-cambiar" class="gal-boton">Cambiar título</button>
+            <button type="button" id="detalle-borrar" class="gal-boton peligro">Borrar</button>
+          </div>
+          <p id="detalle-estado" class="gal-estado" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <dialog id="dialogo-titulo" class="dialogo" aria-labelledby="dialogo-titulo-h">
+        <form method="dialog">
+          <h2 id="dialogo-titulo-h">Ponle un título a tu cuadro</h2>
+          <label class="solo-lectores" for="titulo-campo">Título del cuadro</label>
+          <input id="titulo-campo" name="titulo" type="text" maxlength="60" required pattern=".*\S.*" title="Escribe un título" autocomplete="off" placeholder="Por ejemplo: Tarde de otoño" />
+          <p class="dialogo-nota" id="titulo-nota"></p>
+          <div class="dialogo-botones">
+            <button type="submit" value="guardar" class="pri" id="titulo-guardar">Guardar</button>
+            <button type="submit" value="nuevo" id="titulo-nuevo" hidden>Guardar como cuadro nuevo</button>
+            <button type="submit" value="cancelar" formnovalidate>Cancelar</button>
+          </div>
+        </form>
+      </dialog>
+
+      <dialog id="dialogo-confirmar" class="dialogo" aria-labelledby="confirmar-titulo">
+        <form method="dialog">
+          <h2 id="confirmar-titulo"></h2>
+          <p class="dialogo-nota" id="confirmar-texto"></p>
+          <div class="dialogo-botones">
+            <button type="submit" value="si" class="pri" id="confirmar-si">Aceptar</button>
+            <button type="submit" value="no" id="confirmar-no">Cancelar</button>
+          </div>
+        </form>
+      </dialog>
 
       <!-- Dibujos compartidos de los pinceles (madera, metal y cerdas) -->
       <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">

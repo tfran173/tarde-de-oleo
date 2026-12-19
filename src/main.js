@@ -13,7 +13,9 @@
 //     así que siguen ahí al recargar.
 //  8. La cinta de pintor (src/cintas.js dibuja las cintas encima del lienzo; pintura.js las usa como máscara), el puntero
 //     con la forma y el tamaño reales de cada herramienta (src/puntero.js) y el deslizador de tamaño viven aquí abajo.
-//  9. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
+//  9. La galería (src/galeria.js, con sus datos en src/galeria-bd.js): los cuadros que salvas a propósito, cada uno con su título
+//     y su speedpaint. El speedpaint (src/proceso.js) saca fotos chicas del cuadro mientras pintas (nunca en medio de un trazo).
+// 10. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
 //     Se abre con la rueda del mouse (PC) o con una pestañita abajo (celular).
 
 import { crearPintura, infoHerramienta } from './pintura.js';
@@ -25,7 +27,11 @@ import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
 import { crearMesa } from './mesa.js';
 import { crearGata } from './gata.js';
-import { borrarCuadro, guardarCuadro, leerCuadro, tienePaso, tieneCapa } from './guardado.js';
+import { borrarCuadro, guardarCuadro, guardarProceso, leerCuadro, leerProceso, tienePaso, tieneCapa } from './guardado.js';
+import { crearGaleria } from './galeria.js';
+import * as galeriaBd from './galeria-bd.js';
+import { crearGrabador, fotoABlob, LADO_FOTO } from './proceso.js';
+import { descargar } from './descarga.js';
 
 const lienzo = document.getElementById('lienzo');
 const pista = document.getElementById('pista');
@@ -70,6 +76,9 @@ const atajoDeshacer = document.getElementById('deshacer-rapido');
 const atajoRehacer = document.getElementById('rehacer-rapido');
 
 let pintura;
+let grabador = null; // el speedpaint: saca fotos del cuadro mientras pintas (se arma más abajo)
+let cuadroId = null; // el id del cuadro de la galería que está en el lienzo (null: uno que todavía no se salvó)
+let previoLienzo = null; // lo del cuadro de antes de "Lienzo nuevo", por si se deshace
 let cintas = null; // el dibujo de las cintas sobre el lienzo (se arma más abajo)
 let capasListas = false; // la lista de capas de la mesa se arma más abajo
 try {
@@ -88,7 +97,18 @@ try {
     },
     alCambiarCapas: (lista, maximo) => { if (capasListas) dibujarCapas(lista, maximo); }, // la primera vez llega antes de armar la lista
     alCambiarCintas: (lista) => { listaCintas = lista; cintas?.poner(lista); actualizarBotonesCinta?.(); }, // llega antes de armar las cintas
-    alModificar: () => marcarCambio(),
+    alModificar: () => { marcarCambio(); grabador?.cambio(); sinSalvar(true); },
+    alLienzoNuevo: (fase) => {
+      if (!grabador) return;
+      if (fase === 'deshecho') { // se deshizo el lienzo nuevo: vuelve el cuadro y su proceso
+        if (previoLienzo) { grabador.reemplazar(previoLienzo.fotos, previoLienzo.cada); cuadroId = previoLienzo.id; guardar('galeria-id', cuadroId ?? ''); }
+        return;
+      }
+      previoLienzo = { fotos: grabador.fotos(), cada: grabador.cada(), id: cuadroId };
+      grabador.reemplazar([]);
+      cuadroId = null;
+      guardar('galeria-id', '');
+    },
   });
 } catch (err) {
   console.error(err);
@@ -97,6 +117,26 @@ try {
 }
 
 const estabilizador = crearEstabilizador();
+
+// ---- Speedpaint: fotos chicas del cuadro (ver proceso.js) ----
+// Se guardan también en el navegador, para que el proceso sobreviva a recargar la página igual que el cuadro.
+let cadenaProceso = Promise.resolve();
+grabador = crearGrabador({
+  capturar: () => pintura.capturarFoto(LADO_FOTO),
+  ocupado: () => activos.size > 0 || !!gestoCinta || !!goteo, // con la mano en el lienzo no se saca foto: el pincel va primero
+  alCambiar: (c) => {
+    cadenaProceso = cadenaProceso.then(() => guardarProceso(c)).catch((err) => console.warn('No se pudo guardar el proceso', err));
+  },
+});
+if (import.meta.env.DEV) window.__grabador = grabador;
+
+// ¿Hay algo en el lienzo que no está en la galería? (se recuerda al recargar; sirve para avisar antes de reemplazarlo)
+let hayPorSalvar = leer('sin-salvar', ['si', 'no'], 'no') === 'si';
+function sinSalvar(valor) {
+  if (valor === hayPorSalvar) return;
+  hayPorSalvar = valor;
+  guardar('sin-salvar', valor ? 'si' : 'no');
+}
 
 // ---- Sonido: tres volúmenes (pintura, ambiente, gata), silencio y ambiente elegido (se recuerdan en este navegador) ----
 
@@ -636,14 +676,7 @@ async function guardarImagen() {
     const f = new Date();
     const dos = (n) => String(n).padStart(2, '0');
     const nombre = `tarde-de-oleo-${f.getFullYear()}${dos(f.getMonth() + 1)}${dos(f.getDate())}-${dos(f.getHours())}${dos(f.getMinutes())}.png`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = nombre;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    descargar(blob, nombre);
     avisarSuave('Imagen guardada');
   } catch (err) {
     console.error(err);
@@ -676,6 +709,95 @@ botonCintaTodas.addEventListener('click', () => {
   sonido.cinta('quitar');
   avisarSuave('Cintas quitadas. Puedes deshacerlo', 2000);
 });
+
+// ---- Galería: salvar el cuadro, abrir uno para seguir pintándolo ----
+
+const galeria = crearGaleria({
+  marco: document.getElementById('marco'),
+  alAbrirParaPintar: (id) => abrirDeGaleria(id),
+  alBorrar: (id) => { if (id === cuadroId) { cuadroId = null; guardar('galeria-id', ''); } }, // sigue en el lienzo, pero ya no es de la galería
+});
+if (import.meta.env.DEV) window.__galeria = galeria;
+
+const botonSalvar = document.getElementById('guardar-galeria');
+let salvando = false;
+
+async function salvarEnGaleria() {
+  if (activos.size || salvando) return;
+  let previo = null;
+  if (cuadroId) {
+    try { previo = (await galeriaBd.leerMeta(cuadroId)) ?? null; } catch { /* sin datos: se salva como nuevo */ }
+    if (!previo) cuadroId = null; // lo borraron desde otra pestaña
+  }
+  const r = await galeria.pedirTitulo({
+    titulo: previo?.titulo ?? '',
+    puedeNuevo: !!previo,
+    nota: previo ? 'Ya está en la galería: puedes actualizarlo o guardar una copia aparte.' : 'Se guarda en este navegador, con el proceso para verlo pintándose.',
+    boton: previo ? 'Actualizar' : 'Guardar',
+  });
+  if (!r) return;
+  salvando = true;
+  botonSalvar.disabled = true;
+  avisarSuave('Salvando en la galería…', 8000);
+  try {
+    await grabador.alDia(); // la última foto del proceso es el cuadro terminado
+    const cuadro = pintura.leerEstado(); // sin caché: todas las capas, con todos sus bytes
+    const imagen = await pintura.exportarPNG();
+    const miniatura = await fotoABlob(pintura.capturarFoto(480), 0.8);
+    const id = previo && !r.comoNuevo ? previo.id : galeriaBd.nuevoId();
+    await galeriaBd.salvar({
+      id, titulo: r.titulo, fecha: previo && !r.comoNuevo ? previo.fecha : undefined,
+      cuadro, mezcla: paleta.estado(), imagen, miniatura, fotos: grabador.fotos(), cada: grabador.cada(),
+    });
+    cuadroId = id;
+    guardar('galeria-id', id);
+    sinSalvar(false);
+    avisarSuave(`«${r.titulo}» está en la galería`, 2800);
+  } catch (err) {
+    console.error(err);
+    avisarSuave('No pude salvar el cuadro en la galería', 4000);
+  } finally {
+    salvando = false;
+    botonSalvar.disabled = false;
+  }
+}
+
+// Abre un cuadro de la galería sobre el lienzo para seguir pintándolo. Devuelve true si se abrió.
+async function abrirDeGaleria(id) {
+  if (activos.size) return false;
+  if (hayPorSalvar) {
+    const sigue = await galeria.confirmar({
+      titulo: 'Lo que hay en el lienzo no está salvado',
+      texto: 'Si abres este cuadro, el lienzo de ahora se reemplaza. Para conservarlo, salvalo antes en la galería.',
+      si: 'Abrir igual',
+      no: 'Mejor no',
+    });
+    if (!sigue) return false;
+  }
+  try {
+    const d = await galeriaBd.leerParaPintar(id);
+    if (!d || !pintura.cargarEstado(d.cuadro)) throw new Error('Cuadro ilegible');
+    paleta.cargarEstado(d.mezcla);
+    grabador.reemplazar(d.fotos, d.cada);
+    previoLienzo = null;
+    cuadroId = id;
+    guardar('galeria-id', id);
+    galeria.cerrar();
+    cerrarBienvenida();
+    marcarCambio(); // el guardado automático también se queda con este cuadro
+    sinSalvar(false);
+    avisarSuave(`Sigues pintando «${d.titulo}»`, 2600);
+    return true;
+  } catch (err) {
+    console.error(err);
+    avisarSuave('No pude abrir ese cuadro', 3500);
+    return false;
+  }
+}
+
+botonSalvar.addEventListener('click', salvarEnGaleria);
+document.getElementById('abrir-galeria').addEventListener('click', () => { if (!activos.size) galeria.abrir(); });
+document.getElementById('bienvenida-galeria').addEventListener('click', () => galeria.abrir());
 
 // ---- Capas ----
 // La lista va de arriba hacia abajo (la de arriba es la que tapa a las demás). Cada fila: ojito, nombre (se toca para
@@ -759,7 +881,7 @@ dibujarCapas(pintura.capas(), pintura.maxCapas);
 
 // Atajos de teclado (PC). Se ignoran mientras está la bienvenida o si se escribe en un campo.
 document.addEventListener('keydown', (e) => {
-  if (!bienvenida.classList.contains('cerrada')) return;
+  if (!bienvenida.classList.contains('cerrada') || galeria.estaAbierta()) return;
   if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
@@ -830,6 +952,20 @@ window.addEventListener('pagehide', guardarAhora);
 const bienvenida = document.getElementById('bienvenida');
 const botonEmpezar = document.getElementById('empezar');
 
+// Las fotos del speedpaint del cuadro anterior, y a qué cuadro de la galería pertenecía (si sigue ahí).
+async function recuperarProceso() {
+  try {
+    const p = await leerProceso();
+    if (p) grabador.restaurar(p.fotos, p.cada);
+  } catch (err) {
+    console.warn('No se pudo recuperar el proceso', err);
+  }
+  try {
+    const id = localStorage.getItem('galeria-id');
+    if (id && (await galeriaBd.leerMeta(id))) cuadroId = id;
+  } catch { /* sin galería: el cuadro se salva como nuevo */ }
+}
+
 // Se recupera el cuadro anterior (si hay) detrás de la bienvenida; el botón espera a que termine.
 async function recuperar() {
   try {
@@ -840,18 +976,20 @@ async function recuperar() {
       paleta.cargarEstado(previo.mezcla);
       document.getElementById('bienvenida-guardado').hidden = false;
       pista.classList.add('oculta');
+      await recuperarProceso();
     }
   } catch (err) {
     console.warn('No se pudo recuperar el cuadro guardado', err);
   } finally {
     guardadoActivo = true;
     botonEmpezar.disabled = false;
+    document.getElementById('bienvenida-galeria').disabled = false;
     botonEmpezar.focus({ preventScroll: true });
   }
 }
 recuperar();
 
-botonEmpezar.addEventListener('click', () => {
+function cerrarBienvenida() {
   // Este clic es el gesto que Android pide para encender el audio: el primer trazo ya suena.
   sonido.despertar();
   navigator.storage?.persist?.().catch(() => {}); // pide que el navegador no borre el cuadro si falta espacio
@@ -859,10 +997,11 @@ botonEmpezar.addEventListener('click', () => {
   bienvenida.setAttribute('aria-hidden', 'true');
   bienvenida.inert = true;
   for (const el of detras) el.inert = false;
-});
+}
+botonEmpezar.addEventListener('click', cerrarBienvenida);
 // Con la bienvenida abierta, el teclado tampoco llega a lo que hay por detrás.
 const detras = ['mesa'].map((id) => document.getElementById(id));
 for (const el of detras) el.inert = true;
 
 iniciado = true;
-if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora, tienePaso, tieneCapa };
+if (import.meta.env.DEV) window.__guardado = { guardarCuadro, leerCuadro, borrarCuadro, guardarAhora, tienePaso, tieneCapa, salvarEnGaleria, abrirDeGaleria };
