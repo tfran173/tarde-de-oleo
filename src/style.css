@@ -213,17 +213,66 @@ html, body {
 .zona-paleta { justify-content: flex-end; }
 .zona-ajustes { align-items: stretch; gap: 14px; }
 
-/* Pinceles: objetos de madera, metal y cerdas, apoyados en una bandeja */
+/* Herramientas: objetos de madera, metal y cerdas, apoyados en una bandeja. Van en familias (pestañas): se ve una a la vez. */
+#familias {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  max-width: 360px;
+}
+#mesa .familia {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+  color: rgba(245, 239, 230, 0.8);
+  transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+#mesa .familia:hover { background: rgba(245, 239, 230, 0.08); }
+#mesa .familia svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#mesa .familia[aria-selected='true'] { background: rgba(196, 122, 90, 0.28); border-color: var(--terracota); color: var(--crema); }
+#mesa .familia[data-con-herramienta]::after { /* un puntito: aquí vive la herramienta que tienes en la mano */
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--terracota);
+  box-shadow: 0 0 0 1.5px var(--mesa-fondo);
+}
+#mesa .familia[data-con-herramienta][aria-selected='true']::after { background: var(--crema); box-shadow: none; }
+
 #pinceles {
+  position: relative;
+  width: min(100%, 330px);
+  height: var(--alto-pinceles, var(--ph));
+}
+.estante {
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: flex-end;
-  gap: 1px;
-  height: var(--alto-pinceles, var(--ph));
+  justify-content: space-evenly;
+  width: 100%;
+  height: 100%;
   padding: 0 4px;
 }
-#pinceles::after { /* frente de la bandeja: tapa la base de los mangos */
+.estante[hidden] { display: none; }
+.estante::after { /* frente de la bandeja: tapa la base de los mangos */
   content: '';
   position: absolute;
   left: 0;
@@ -243,7 +292,8 @@ html, body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  width: 48px;
+  flex: 0 1 62px;
+  min-width: 44px;
   height: 100%;
   padding: 0;
   border-radius: 12px;
@@ -270,14 +320,16 @@ html, body {
   left: 50%;
   bottom: 6px;
   transform: translateX(-50%);
-  font-size: 0.7rem;
+  font-size: 0.78rem;
   letter-spacing: 0.02em;
   color: #4a2e1c;
+  white-space: nowrap;
   pointer-events: none;
 }
 #pinceles .pincel[aria-pressed='true'] .rotulo { color: #7a3a1f; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--terracota); }
 
-/* Partes del dibujo de cada pincel */
+/* Partes del dibujo de cada pincel. Todas las cabezas (cerdas, goma, esponja, hojas) llevan el mismo contorno suave. */
+#pinceles .cerdas { stroke: rgba(92, 70, 40, 0.38); stroke-width: 0.8; stroke-linejoin: round; }
 #pinceles .tinta { fill: var(--tinta); opacity: var(--carga); transition: fill 0.25s ease; }
 #pinceles .hebras { fill: none; stroke: rgba(74, 46, 28, 0.28); stroke-width: 0.7; stroke-linecap: round; }
 #pinceles .surco { fill: none; stroke: rgba(60, 56, 50, 0.45); stroke-width: 0.9; }
@@ -287,7 +339,7 @@ html, body {
 #pinceles .nervio { fill: none; stroke: rgba(90, 88, 82, 0.35); stroke-width: 1; }
 #pinceles .hoja { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.8; }
 /* Borrador: goma rosada con unas manchas de uso */
-#pinceles .goma { stroke: rgba(120, 70, 60, 0.35); stroke-width: 0.8; }
+#pinceles .goma { stroke: rgba(120, 70, 60, 0.42); stroke-width: 0.8; }
 #pinceles .roce-goma { fill: none; stroke: rgba(110, 100, 96, 0.3); stroke-width: 1.2; stroke-linecap: round; }
 /* Esponja: cuerpo amarillento con poros. Spray: lata con etiqueta del color cargado y gotitas del mismo color */
 #pinceles .esponja-cuerpo { stroke: rgba(120, 84, 30, 0.45); stroke-width: 0.8; }
@@ -297,7 +349,7 @@ html, body {
 #pinceles .etiqueta-spray { fill: #f5efe6; }
 #pinceles .gotas-spray { fill: var(--tinta); opacity: 0.75; transition: fill 0.25s ease; }
 /* Secador: cuerpo y mango terracota, boca de metal, botoncito y juntura */
-#pinceles .vidrio { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.8; }
+#pinceles .vidrio { stroke: rgba(80, 78, 72, 0.6); stroke-width: 0.9; }
 #pinceles .cuerpo-sec, #pinceles .mango-sec { stroke: rgba(70, 36, 24, 0.45); stroke-width: 0.8; }
 #pinceles .boca-sec { stroke: rgba(80, 78, 72, 0.5); stroke-width: 0.7; }
 #pinceles .boton-sec { fill: var(--crema); stroke: rgba(70, 36, 24, 0.5); stroke-width: 0.7; }
@@ -458,10 +510,7 @@ html, body {
   }
   .zona-paleta { flex-direction: row; align-items: flex-end; justify-content: center; gap: 8px; }
   .zona-pinceles { align-self: auto; width: 100%; }
-  #pinceles { width: 100%; justify-content: space-around; padding: 0 12px; }
-  #pinceles { gap: 0; padding: 0 2px; }
-  #pinceles .pincel { width: 44px; }
-  #pinceles .rotulo { font-size: 0.56rem; letter-spacing: 0; }
+  #pinceles { width: 100%; max-width: 420px; }
   .zona-capas { width: 100%; max-width: 420px; }
   .zona-ajustes { width: 100%; max-width: 420px; gap: 10px; }
   #ayuda { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
@@ -479,8 +528,8 @@ html, body {
     gap: 8px 16px;
     padding: 12px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
-  #pinceles .pincel { width: 38px; }
-  #pinceles .rotulo { font-size: 0.58rem; }
+  #mesa .familia { min-height: 44px; flex-direction: row; gap: 6px; font-size: 0.72rem; }
+  #mesa .familia svg { width: 18px; height: 18px; }
   .zona-ajustes { gap: 8px; }
   #barra button { min-height: 48px; }
   #mesa .ayuda { padding: 0 10px; }
@@ -488,7 +537,7 @@ html, body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #mesa, #mesa::before, #pestana .flecha, #pinceles .pincel svg, #barra button { transition: none; }
+  #mesa, #mesa::before, #pestana .flecha, #pinceles .pincel svg, #barra button, #mesa .familia { transition: none; }
 }
 
 /* Aviso suave (guardado, lienzo nuevo...) */
@@ -946,11 +995,6 @@ html, body {
 
 /* ---- Herramientas nuevas: pincel seco, alisador y cinta de pintor; tamaño; puntero ---- */
 
-/* Los pinceles van en dos estantes (para que quepan 13 sin achicarlos). En una ventana ancha los dos estantes se ven
-   como una sola bandeja; en pantallas angostas (celular, tablet) quedan uno sobre otro. */
-.estante { display: contents; }
-#pinceles .pincel { width: 42px; } /* 13 herramientas en una sola bandeja: un poco más angostas que antes */
-
 /* La cinta de pintor (el rollo) */
 #pinceles .cinta-rollo { fill: #e8d9ab; }
 #pinceles .cinta-borde { fill: none; stroke: rgba(120, 96, 52, 0.55); stroke-width: 1; }
@@ -1058,48 +1102,13 @@ html, body {
 #puntero .p-relleno { fill: rgba(255, 255, 255, 0.07); stroke: none; }
 body.puntero-propio #lienzo { cursor: none; }
 
-/* Pantallas angostas (celular, tablet): dos estantes, uno sobre otro */
-@media (max-width: 1230px) {
-  #pinceles { flex-direction: column; align-items: stretch; height: auto; gap: 8px; padding: 0 2px; }
-  #pinceles::after { display: none; }
-  .estante {
-    position: relative;
-    isolation: isolate;
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-around;
-    height: var(--alto-pinceles, var(--ph));
-    min-width: 308px; /* 7 herramientas de 44 px: sin esto la columna se encoge hasta lo mínimo en tablets y celulares acostados */
-  }
-  .estante::after { /* frente de la bandeja de este estante */
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 26px;
-    border-radius: 8px 8px 12px 12px;
-    background:
-      linear-gradient(180deg, rgba(255, 244, 224, 0.35), rgba(255, 244, 224, 0) 35%),
-      linear-gradient(90deg, #b99068, #d3b28a 40%, #c09a70);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(92, 62, 34, 0.35);
-    pointer-events: none;
-    z-index: 1;
-  }
-  #pinceles .pincel { flex: 1 1 44px; width: auto; max-width: 62px; min-width: 0; }
-  #pinceles .estante .rotulo { bottom: 4px; }
-}
+/* Celular: la bandeja ocupa el ancho disponible; la franja de opciones y las pestañas se compactan en pantallas bajitas */
 @media (max-width: 900px) and (orientation: portrait) {
-  #mesa { --alto-pinceles: clamp(80px, 10dvh, 98px); --pw: clamp(190px, min(calc(100vw - 48px), 32dvh), 270px); }
-  #pinceles { width: 100%; padding: 0 2px; }
-  .estante { min-width: 0; } /* en vertical la bandeja ocupa todo el ancho que hay, sea cual sea */
-  #pinceles .rotulo { font-size: 0.6rem; }
+  #mesa { --alto-pinceles: clamp(88px, 11.5dvh, 110px); --pw: clamp(190px, min(calc(100vw - 48px), 32dvh), 270px); }
   .zona-pinceles { gap: 6px; }
 }
 @media (max-height: 460px) {
   #mesa { --alto-pinceles: clamp(72px, 24dvh, 96px); }
-  #pinceles .pincel { max-width: 52px; }
-  #pinceles .rotulo { font-size: 0.56rem; }
   #opciones { min-height: 44px; }
   #cinta-fila button { min-height: 40px; padding: 0 10px; font-size: 0.78rem; }
 }
@@ -1392,3 +1401,25 @@ body.puntero-propio #lienzo { cursor: none; }
 @media (prefers-reduced-motion: reduce) {
   #galeria, .gal-colgado, .gal-boton { transition: none; }
 }
+
+/* ---- Guía de la primera vez ---- */
+#guia { max-width: min(92vw, 420px); }
+.guia-paso { margin: 0 0 6px; font-size: 0.78rem; letter-spacing: 0.06em; color: rgba(245, 239, 230, 0.6); }
+#guia .dialogo-nota { margin-top: 0; font-size: 1rem; line-height: 1.5; color: rgba(245, 239, 230, 0.85); min-height: 6em; }
+.guia-puntos { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+.guia-puntos span { width: 8px; height: 8px; border-radius: 50%; background: rgba(245, 239, 230, 0.25); transition: background 0.25s ease, transform 0.25s ease; }
+.guia-puntos span.actual { background: var(--terracota); transform: scale(1.3); }
+#guia .dialogo-botones button[hidden] { display: none; }
+#guia .guia-saltar { margin-right: auto; border-color: transparent; color: rgba(245, 239, 230, 0.7); }
+#mesa .enlace-mesa {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font-size: 0.85rem;
+  color: rgba(245, 239, 230, 0.75);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#mesa .enlace-mesa:hover { color: var(--crema); }

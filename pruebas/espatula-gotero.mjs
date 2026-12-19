@@ -57,12 +57,13 @@ await usar('grande', '#2A3FA0');
 await trazo(pagina, [[200, 30], [200, 110]]);
 await pagina.evaluate(() => window.__mesa.abrir());
 await pagina.waitForTimeout(800);
-const gotero = () => pagina.locator('[data-pincel="cuentagotas"]').click();
+const gotero = async () => { await pagina.click('#familia-utilidades'); await pagina.locator('[data-pincel="cuentagotas"]').click(); };
 const toque = async (x, y) => { await pagina.mouse.move(x, y); await pagina.mouse.down(); await pagina.mouse.up(); await pagina.waitForTimeout(100); };
 const hex2 = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const colorCargado = () => pagina.evaluate(() => window.__paleta.color());
 
 await pagina.evaluate(() => document.querySelectorAll('#paleta-botones button')[2].click()); // ocre
+await pagina.click('#familia-pinceles');
 await pagina.locator('[data-pincel="grande"]').click();
 await gotero();
 await toque(100, 80);

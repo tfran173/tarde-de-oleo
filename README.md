@@ -5,6 +5,12 @@ Hecha para mí y mis amigos. El plan completo está en [PLAN.md](PLAN.md).
 
 > Estado: **Etapa 6 de 7 + rediseño + pulido + capas + spray y esponja + cinta de pintor, pincel seco, alisador y tamaño ajustable** — arriba solo el lienzo; la mesa de trabajo (paleta, pinceles, capas, ayuda de trazo, guardar, deshacer y sonido) sube desde abajo con la rueda del mouse, o con la pestañita en el celular. Incluye paleta de madera de 10 colores con mezcla como pintura real (incluye negro y gris), herramientas (pincel fino, redondo, plano y grande, pincel seco que rasca, espátula de pintura gruesa, alisador de metal que aplana el relieve, esponja que da textura, spray de nubes suaves, borrador, un secador que mezcla colores y suaviza el relieve, un gotero que toma colores del lienzo y cinta de pintor para bordes rectos; las que no son variantes de tamaño de otra tienen deslizador de tamaño, y el puntero muestra la forma y la medida reales de cada una), hasta 5 capas, sonidos, pantalla de bienvenida, deshacer y rehacer (también a un toque en el celular), guardar como PNG y guardado automático en el navegador, con el historial de deshacer incluido. Una gata dormilona (cinco pelajes) vive junto a la pestaña: si la tocas se estira y, de vez en cuando, se levanta a pasear por el borde de abajo.
 
+## Pulido: mezcla con sonido, familias y guía
+
+- **Mezclar suena:** al arrastrar una herramienta por la madera de la paleta se oye un roce espeso de pintura. Sobre madera pelada casi no suena; con más pintura debajo se vuelve más grave y húmedo, y más rápido suena más fuerte. Usa el volumen «Pintura» y respeta el silencio.
+- **Herramientas por familias:** Pinceles (fino, redondo, plano, grande, seco), Espátulas (espátula, alisador), Efectos (esponja, spray, secador) y Utilidades (borrador, gotero, cinta). Se ve una familia a la vez, con herramientas más grandes y cómodas de tocar en el celular. Un puntito marca la pestaña de la herramienta que llevas en la mano.
+- **Guía de la primera vez:** 5 pasos cortos, se puede saltar. Se vuelve a ver con «Ver la guía de la mesa» al final de la mesa.
+
 ## Cómo abrirla en tu PC
 
 Necesitas tener [Node.js](https://nodejs.org) instalado (versión 18 o más).
