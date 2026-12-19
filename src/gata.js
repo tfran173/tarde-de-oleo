@@ -23,11 +23,12 @@ const PASEO = {
   distancia: [140, 520], // px mínimos y máximos que se aleja del cojín
 };
 
-export function crearGata(el, { paseo = null, puedePasear = () => true, mesaViva = () => false } = {}) {
+export function crearGata(el, { paseo = null, puedePasear = () => true, mesaViva = () => false, alTocar = () => {} } = {}) {
   const sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)');
   let pintando = false;
   let temporizador = 0;
   let ultima = '';
+  let tAcariciada = 0;
   let ultimoTrazo = -Infinity; // cuándo soltaste el pincel por última vez (para no pasear justo después)
 
   // ---- Acciones tranquilas en su cojín ----
@@ -62,7 +63,12 @@ export function crearGata(el, { paseo = null, puedePasear = () => true, mesaViva
 
   // Un clic o un toque sobre su dibujo: se estira y vuelve a acostarse. (Solo el dibujo recibe el toque: ver style.css.)
   el.addEventListener('click', () => {
-    if (pintando || paseando || el.classList.contains('estira')) return;
+    if (pintando) return;
+    alTocar(); // el ronroneo sube un rato aunque ya se esté estirando o paseando
+    el.classList.add('acariciada');
+    clearTimeout(tAcariciada);
+    tAcariciada = setTimeout(() => el.classList.remove('acariciada'), 4500);
+    if (paseando || el.classList.contains('estira')) return;
     hacer('estira');
     programar(); // lo que viene después de estirarse, tranquilo
   });

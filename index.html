@@ -429,7 +429,22 @@
                   <path class="tachado" d="M16.5 9.5 L21 14.5 M21 9.5 L16.5 14.5" />
                 </svg>
               </button>
-              <input type="range" id="volumen" min="0" max="100" step="1" value="60" aria-label="Volumen" />
+              <div id="volumenes">
+                <label class="volumen-fila"><span class="etiqueta">Pintura</span><input type="range" class="volumen" id="volumen-pintura" min="0" max="100" step="1" value="65" aria-label="Volumen de la pintura" /></label>
+                <label class="volumen-fila"><span class="etiqueta">Ambiente</span><input type="range" class="volumen" id="volumen-ambiente" min="0" max="100" step="1" value="50" aria-label="Volumen del ambiente" /></label>
+                <label class="volumen-fila"><span class="etiqueta">Gata</span><input type="range" class="volumen" id="volumen-gata" min="0" max="100" step="1" value="70" aria-label="Volumen de la gata" /></label>
+              </div>
+            </div>
+
+            <div id="ambiente-ajustes" role="group" aria-label="Ambiente">
+              <span class="etiqueta">Ambiente</span>
+              <div class="fila">
+                <button type="button" class="ayuda" data-ambiente="musica" aria-pressed="true">Música</button>
+                <button type="button" class="ayuda" data-ambiente="tarde" aria-pressed="false">Tarde</button>
+                <button type="button" class="ayuda" data-ambiente="lluvia" aria-pressed="false">Lluvia</button>
+                <button type="button" class="ayuda" data-ambiente="chimenea" aria-pressed="false">Chimenea</button>
+                <button type="button" class="ayuda" data-ambiente="ninguno" aria-pressed="false">Ninguno</button>
+              </div>
             </div>
           </section>
           <p id="aviso" class="solo-lectores" role="status" aria-live="polite"></p>

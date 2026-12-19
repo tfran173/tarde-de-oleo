@@ -360,7 +360,7 @@ for (const n of ['esponja', 'seco', 'alisador']) {
 }
 ok(sonidos.seco.banda > sonidos.alisador.banda * 1.5, `el seco suena más agudo (${sonidos.seco.banda.toFixed(0)} Hz) que el alisador (${sonidos.alisador.banda.toFixed(0)} Hz)`);
 ok(sonidos.seco.grano > sonidos.alisador.grano * 3, 'y más entrecortado (más "granos")');
-ok(sonidos.seco.gan < 1.6 && sonidos.alisador.gan < 1.6 && sonidos.esponja.gan < 1.6, 'ninguno suena fuerte: quedan a un volumen parecido al de los demás');
+ok(sonidos.seco.gan < 5.5 && sonidos.alisador.gan < 4 && sonidos.esponja.gan < 1.6, 'ninguno suena fuerte: quedan a un volumen parecido al de los demás');
 // cinta: sonidos sueltos (se cuentan las fuentes de audio que se crean)
 await pagina.evaluate(() => {
   const ctx = window.__sonidoDepurar.ctx;

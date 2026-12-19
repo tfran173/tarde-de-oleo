@@ -46,6 +46,7 @@ Una etapa por conversación.
 | 6f | Capas, espátula nueva, gotero y arreglo del secador | ✅ Hecha (en revisión, pull request abierto) |
 | 6g | Spray (aerógrafo) y esponja | ✅ Hecha (en revisión, pull request abierto) |
 | 6h | Cinta de pintor, pincel seco, alisador, tamaño ajustable y puntero real | ✅ Hecha (en revisión, pull request abierto) |
+| 6i | Pulir los sonidos: una voz por herramienta, ambientes nuevos que no se cortan, ronroneo audible y tres volúmenes | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -517,3 +518,15 @@ Prueba en Android y publicación en GitHub Pages.
 - Con 13 herramientas, la mesa en el celular vertical es más alta que antes (dos estantes y la franja de tamaño): los botones de abajo (Deshacer, Guardar, volumen) quedan para bajar con el dedo dentro de la mesa. El deshacer rápido de arriba a la izquierda sigue ahí.
 - El deslizador de tamaño no cambia el radio de la huella sobre la zona de mezcla de la paleta (que es fija por herramienta).
 - El puntero de un lápiz con presión se achica con la presión solo mientras toca (como el trazo); al flotar se ve completo.
+
+## Etapa 6i — Pulir los sonidos
+
+**Pedido de Tomas:** varios sonidos se parecían y sonaban poco reales, el ambiente a veces no se oía y no se oía el ronroneo.
+
+- **Una voz por herramienta** (`src/sonido.js`, tabla `SONIDO_PINCEL`): cada una mezcla cuatro capas (cuerpo, tics de cerdas o papel, grave que arrastra, metal) más golpecitos sueltos: burbujas de la esponja, chirrido de goma del borrador, clic del alisador al girar, empujón grave de la espátula, saltos del pincel seco. Spray = siseo agudo con granitos; secador = motor grave y aire medio (ya no se parecen). El cuentagotas suena (sorbe y avisa). Cada trazo nace con su propio tono, brillo y firmeza, deriva mientras dura, y sigue la velocidad, la presión y la pintura. Suena un poco hacia el lado donde pintas.
+- **Ambiente que no se corta:** el vigilante revisa cada 2 s que el audio siga andando y lo reanuda (sin avisar, algunos Android lo dejan en "suspended"); también reanuda al volver a la pestaña, al enfocar la ventana y desde la memoria de "atrás". El ambiente antes sonaba 4 veces más bajo que el roce y casi todo en graves que un celular no reproduce: ahora está a nivel parejo y con una octava más arriba.
+- **Ambientes:** música suave, tarde con pájaros (trinos, silbidos, piíos, paloma, brisa), lluvia, chimenea o ninguno. Se elige en la mesa y se guarda.
+- **Ronroneo:** más fuerte, con tonos medios (más de la mitad de la energía pasa de 300 Hz). La patita lo enciende de verdad: si el sonido estaba silenciado o la gata en 0, lo corrige y avisa. Al tocar a la gata, ronronea más fuerte unos 4 s y ella respira más hondo (solo si ya estaba encendido).
+- **Tres volúmenes:** pintura, ambiente y gata, guardados aparte. Quien tenía un solo volumen lo conserva (pasa a los tres).
+- **Probado** con `node pruebas/sonido.mjs` (mide el audio en vivo). Los demás scripts de `pruebas/` siguen pasando.
+- **No probado:** oído humano real, parlantes de celular reales y Android Chrome de verdad (solo Chromium emulado como Pixel 7). No se usaron grabaciones reales: en Archive.org no encontré clips de pincel, espátula ni esponja con licencia CC0 confiable (la etiqueta de licencia de muchos archivos es falsa) y no puedo oírlos para elegir bien; quedó todo generado.
