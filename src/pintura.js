@@ -11,6 +11,48 @@ import { FS_SPRAY } from './spray.js';
 import { FS_ALISADOR } from './alisador.js';
 import { curvaKS, linealDeKS, sRGBaLineal } from './espectro.js';
 
+// La tela sobre la que se pinta: lino fino, tela gruesa o tabla de madera. La misma trama la usan la luz (FS_LUZ) y el pincel
+// seco (FS_PINCEL), que solo deja pintura en las cimas de los hilos (o del grano de la madera): si cambias una, cambia la otra.
+export const TELAS = ['lino', 'gruesa', 'tabla'];
+const GLSL_TELA = `
+uniform int uTela;   // 0 lino fino, 1 tela gruesa, 2 tabla de madera
+float hashT(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float ruidoT(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hashT(i), hashT(i + vec2(1, 0)), f.x), mix(hashT(i + vec2(0, 1)), hashT(i + vec2(1, 1)), f.x), f.y);
+}
+// Franjas de la madera (0 = veta clara, 1 = veta oscura): ondulan a lo largo de la tabla.
+float bandasTela(vec2 frag, float dpr) {
+  vec2 p = frag / dpr;
+  float curva = ruidoT(p * vec2(0.0025, 0.008)) * 70.0 + ruidoT(p * vec2(0.01, 0.03)) * 10.0;
+  return smoothstep(0.05, 1.0, 0.5 + 0.5 * sin((p.y + curva) * 0.11)) * 0.85;
+}
+// 0 = surco entre hilos (o poro de la madera), hasta ~1 = cima de un hilo (o del grano).
+float pesoTela(vec2 frag, float dpr) {
+  vec2 p = frag / dpr;
+  if (uTela == 2) {            // tabla: fibras largas a lo largo, con poros que cruzan las vetas
+    float fibra = ruidoT(vec2(p.x * 0.035, p.y * 1.5));
+    float poro = ruidoT(vec2(p.x * 0.4, p.y * 0.9));
+    float veta = bandasTela(frag, dpr);
+    return clamp(0.18 + 0.50 * fibra + 0.20 * poro + 0.22 * veta, 0.0, 1.0);
+  }
+  float torcido = uTela == 1 ? 4.0 : 2.5;
+  p += torcido * vec2(ruidoT(p * 0.03), ruidoT(p * 0.03 + 7.0));
+  float paso = uTela == 1 ? 6.4 : 3.4;
+  vec2 celda = floor(p / paso);
+  vec2 local = fract(p / paso);
+  float arriba = mod(celda.x + celda.y, 2.0);
+  float peso = mix(sin(local.y * 3.14159), sin(local.x * 3.14159), arriba);
+  if (uTela == 1) return pow(peso, 0.8) * (0.55 + 0.45 * hashT(celda));
+  return peso * (0.75 + 0.25 * hashT(celda));
+}
+`;
+
 const VS_PINCEL = `#version 300 es
 // Cada "estampa" es un rectángulo (que puede estar girado) con: x, y (píxeles), tamaño (el lado largo),
 // opacidad, del trazo: dirección (x, y), carga de pintura y semilla de las cerdas,
@@ -72,30 +114,7 @@ float ruidoV(vec2 p) {
              mix(azar2(i + vec2(0.0, 1.0)), azar2(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-// La trama del lino: la misma que dibuja la luz (FS_LUZ, más abajo; si cambias una, cambia la otra). El pincel seco
-// solo deja pintura en las cimas de los hilos, así que necesita saber dónde están.
-float hashT(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-float ruidoT(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hashT(i), hashT(i + vec2(1, 0)), f.x), mix(hashT(i + vec2(0, 1)), hashT(i + vec2(1, 1)), f.x), f.y);
-}
-// 0 = surco entre hilos, hasta ~1 = cima de un hilo.
-float pesoTela(vec2 frag, float dpr) {
-  vec2 p = frag / dpr;
-  p += 2.5 * vec2(ruidoT(p * 0.03), ruidoT(p * 0.03 + 7.0));
-  const float paso = 3.4;
-  vec2 celda = floor(p / paso);
-  vec2 local = fract(p / paso);
-  float arriba = mod(celda.x + celda.y, 2.0);
-  float peso = mix(sin(local.y * 3.14159), sin(local.x * 3.14159), arriba);
-  return peso * (0.75 + 0.25 * hashT(celda));
-}
-
+${GLSL_TELA}
 void sello() {
   vec2 dir = vTrazo.xy;
   float carga = vTrazo.z;
@@ -252,30 +271,18 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-// Shader de luz: tela de lino + pintura con relieve (normal mapping).
-// Solo se ejecuta sobre la zona recién pintada (ver "luz()" más abajo).
+// Shader de luz: la tela (lino fino, tela gruesa o tabla de madera) + la pintura con relieve (normal mapping).
+// Solo se ejecuta sobre la zona recién pintada (salvo al cambiar las capas, la tela o el tamaño).
 const FS_LUZ = `#version 300 es
 precision highp float;
 uniform sampler2D uPintura;
 uniform sampler2D uAltura;
 uniform vec2 uRes;
 uniform float uDpr;
+${GLSL_TELA}
 out vec4 salida;
 
 const float ALTURA = 4.0;   // grosor máximo de la pintura, en píxeles CSS
-
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-
-float ruido(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
 
 float alt(ivec2 q) {
   return texelFetch(uAltura, clamp(q, ivec2(0), ivec2(uRes) - 1), 0).r;
@@ -286,22 +293,39 @@ void main() {
   vec4 pintura = texelFetch(uPintura, q, 0);
   float a = pintura.a;
 
-  // --- Tela de lino: hilos que se cruzan, con irregularidades ---
-  vec2 p = gl_FragCoord.xy / uDpr;            // píxeles CSS
-  p += 2.5 * vec2(ruido(p * 0.03), ruido(p * 0.03 + 7.0)); // hilos un poco chuecos
-  float paso = 3.4;                            // grosor de cada hilo
-  vec2 celda = floor(p / paso);
-  vec2 local = fract(p / paso);
-  float arriba = mod(celda.x + celda.y, 2.0);  // alterna hilo vertical / horizontal
-  float hiloV = sin(local.x * 3.14159);        // abultado del hilo vertical
-  float hiloH = sin(local.y * 3.14159);        // abultado del hilo horizontal
-  float peso = mix(hiloH, hiloV, arriba);
-  peso = peso * (0.75 + 0.25 * hash(celda));   // cada hilo es distinto
-  float manchas = ruido(p * 0.08) * 0.5 + ruido(p * 0.35) * 0.5; // vetas suaves
+  // Luz de la ventana: llega desde arriba a la izquierda.
+  vec3 L = normalize(vec3(-0.55, 0.65, 0.55));
 
-  vec3 lino = vec3(0.937, 0.910, 0.863);       // #EFE8DC
-  float luzTela = 0.90 + 0.10 * peso + 0.04 * (manchas - 0.5);
-  vec3 tela = lino * luzTela;
+  // --- La tela: hilos que se cruzan (o las vetas de la madera), con irregularidades ---
+  float peso = pesoTela(gl_FragCoord.xy, uDpr);
+  vec2 p = gl_FragCoord.xy / uDpr;            // píxeles CSS
+  float manchas = ruidoT(p * 0.08) * 0.5 + ruidoT(p * 0.35) * 0.5; // vetas suaves
+
+  vec3 base = vec3(0.937, 0.910, 0.863);       // lino fino #EFE8DC
+  float ampTela = 0.10;                        // cuánto se nota el relieve de la trama sobre la tela pelada
+  float ampAsoma = 0.06;                       // y cuánto se asoma bajo la pintura
+  float relieve = 0.0;                         // 0 = solo se oscurece o aclara la trama; más = también recibe la luz de la ventana
+  if (uTela == 1) {                            // tela gruesa: hilos grandes y muy marcados, de un crudo algo más oscuro
+    base = vec3(0.915, 0.874, 0.800);
+    ampTela = 0.14;
+    ampAsoma = 0.10;
+    relieve = 1.25;
+  } else if (uTela == 2) {                     // tabla de madera: pino claro con vetas
+    base = mix(vec3(0.870, 0.745, 0.560), vec3(0.745, 0.585, 0.395), bandasTela(gl_FragCoord.xy, uDpr));
+    ampTela = 0.16;
+    ampAsoma = 0.09;
+    relieve = 1.3;
+  }
+  // La luz que recibe el relieve de la tela misma (cómo cambia el peso de un píxel CSS al siguiente).
+  float luzRelieve = 1.0;
+  if (relieve > 0.0) {
+    float wx = pesoTela(gl_FragCoord.xy + vec2(uDpr, 0.0), uDpr) - peso;
+    float wy = pesoTela(gl_FragCoord.xy + vec2(0.0, uDpr), uDpr) - peso;
+    vec3 Nt = normalize(vec3(-wx * relieve, -wy * relieve, 1.0));
+    luzRelieve = (0.50 + 0.80 * max(dot(Nt, L), 0.0)) / (0.50 + 0.80 * L.z);
+  }
+  float luzTela = 0.90 + ampTela * peso + 0.04 * (manchas - 0.5);
+  vec3 tela = base * luzTela * (relieve > 0.0 ? mix(1.0, luzRelieve, 0.85) : 1.0);
 
   // --- Relieve: la normal sale de cómo cambia la altura entre vecinos ---
   float h0 = alt(q);
@@ -309,9 +333,6 @@ void main() {
   float hy = (alt(q + ivec2(0, 1)) - alt(q - ivec2(0, 1))) * 0.5;
   float k = ALTURA * uDpr;                     // pendiente real en píxeles CSS
   vec3 N = normalize(vec3(-hx * k, -hy * k, 1.0));
-
-  // Luz de la ventana: llega desde arriba a la izquierda.
-  vec3 L = normalize(vec3(-0.55, 0.65, 0.55));
 
   // Luz suave: 1.0 donde la pintura está plana, más clara o más oscura según la inclinación.
   float ndl = max(dot(N, L), 0.0);
@@ -333,8 +354,9 @@ void main() {
   }
   float sombra = 1.0 - 0.30 * oclusion;
 
-  // La pintura cubre la tela; la trama se asoma un poquito.
-  float asoma = 0.94 + 0.06 * peso;
+  // La pintura cubre la tela; la trama se asoma un poquito (más donde la pintura es delgada).
+  float asoma = 1.0 - ampAsoma + ampAsoma * peso;
+  if (relieve > 0.0) asoma *= mix(1.0, luzRelieve, 0.6 * (1.0 - smoothstep(0.15, 0.6, h0)));
   vec3 color = pintura.rgb * asoma * suave
              + vec3(1.0, 0.97, 0.92) * brillo * a
              + tela * (1.0 - a);
@@ -348,10 +370,12 @@ const FS_CAPAS = `#version 300 es
 precision highp float;
 uniform sampler2D uC0, uC1, uC2, uC3, uC4;   // el color de cada capa
 uniform sampler2D uH0, uH1, uH2, uH3, uH4;   // la altura de cada capa
+uniform float uOp[5];                        // la opacidad de cada capa (1 = tapa del todo, menos = deja ver lo de abajo)
 uniform int uN;                              // cuántas capas se componen
 layout(location = 0) out vec4 salidaColor;
 layout(location = 1) out vec4 salidaAltura;
-#define CAPA(k, C, H) if (uN > k) { vec4 t = texelFetch(C, q, 0); h = texelFetch(H, q, 0).r + h * (1.0 - t.a); c = t + c * (1.0 - t.a); }
+// Una capa a media opacidad es su color y su altura multiplicados por esa opacidad (ya van premultiplicados por el alfa).
+#define CAPA(k, C, H) if (uN > k) { vec4 t = texelFetch(C, q, 0) * uOp[k]; h = texelFetch(H, q, 0).r * uOp[k] + h * (1.0 - t.a); c = t + c * (1.0 - t.a); }
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
   vec4 c = vec4(0.0);
@@ -384,28 +408,6 @@ void main() {
     m = max(m, smoothstep(-0.5, 0.5, s));            // borde de un píxel: sin escalones en las diagonales
   }
   salida = vec4(m, 0.0, 0.0, 1.0);
-}`;
-
-// Copia pintura y altura a texturas nuevas (al cambiar el tamaño de la ventana).
-const FS_COPIA = `#version 300 es
-precision highp float;
-uniform sampler2D uOrigen;
-uniform sampler2D uOrigenAltura;
-uniform vec2 uResNueva;
-uniform vec2 uResVieja;
-layout(location = 0) out vec4 salidaColor;
-layout(location = 1) out vec4 salidaAltura;
-void main() {
-  // Alinea la pintura vieja a la esquina superior izquierda de la textura nueva.
-  vec2 pxArriba = vec2(gl_FragCoord.x, uResNueva.y - gl_FragCoord.y);
-  vec2 uv = vec2(pxArriba.x / uResVieja.x, 1.0 - pxArriba.y / uResVieja.y);
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-    salidaColor = vec4(0.0);
-    salidaAltura = vec4(0.0);
-    return;
-  }
-  salidaColor = texture(uOrigen, uv);
-  salidaAltura = texture(uOrigenAltura, uv);
 }`;
 
 function compilar(gl, tipo, fuente) {
@@ -498,7 +500,7 @@ export function infoHerramienta(nombre) {
   };
 }
 
-export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alCambiarCapas = null, alCambiarCintas = null, alModificar = null, alLienzoNuevo = null } = {}) {
+export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', alCambiarReserva = null, alCambiarHistorial = null, alCambiarCapas = null, alCambiarCintas = null, alModificar = null, alLienzoNuevo = null, alCambiarLienzo = null, lienzo: lienzoInicial = null, tela: telaInicial = 'lino' } = {}) {
   // Cuántas cerdas caben a lo largo de cada pincel.
   for (const c of Object.values(PINCELES)) { c.tamanoInicial ??= c.tamano; c.cerdas = cerdasDe(c); }
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
@@ -514,22 +516,21 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   const progPincel = programa(gl, VS_PINCEL, FS_PINCEL);
   const progCapas = programa(gl, VS_PANTALLA, FS_CAPAS);
   const progLuz = programa(gl, VS_PANTALLA, FS_LUZ);
-  const progCopia = programa(gl, VS_PANTALLA, FS_COPIA);
   const progSecador = programa(gl, VS_ZONA, FS_SECADOR);
   const progSpray = programa(gl, VS_ZONA, FS_SPRAY);
   const progAlisador = programa(gl, VS_ZONA, FS_ALISADOR);
   const progMascara = programa(gl, VS_PANTALLA, FS_MASCARA);
-  const uPincel = uniformes(gl, progPincel, ['uRes', 'uBorrar', 'uDpr', 'uMascara', 'uHayCinta']);
+  const uPincel = uniformes(gl, progPincel, ['uRes', 'uBorrar', 'uDpr', 'uMascara', 'uHayCinta', 'uTela']);
   const uMascara = uniformes(gl, progMascara, ['uRes', 'uN']);
   uMascara.uCinta = gl.getUniformLocation(progMascara, 'uCinta');
   const uCapas = uniformes(gl, progCapas, ['uC0', 'uC1', 'uC2', 'uC3', 'uC4', 'uH0', 'uH1', 'uH2', 'uH3', 'uH4', 'uN']);
+  uCapas.uOp = gl.getUniformLocation(progCapas, 'uOp');
   gl.useProgram(progCapas);
   for (let k = 0; k < 5; k++) { // el color de la capa k va en la unidad k y su altura en la unidad 5 + k
     gl.uniform1i(uCapas['uC' + k], k);
     gl.uniform1i(uCapas['uH' + k], 5 + k);
   }
-  const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr']);
-  const uCopia = uniformes(gl, progCopia, ['uOrigen', 'uOrigenAltura', 'uResNueva', 'uResVieja']);
+  const uLuz = uniformes(gl, progLuz, ['uPintura', 'uAltura', 'uRes', 'uDpr', 'uTela']);
   const uSpray = uniformes(gl, progSpray, ['uRes', 'uP0', 'uP1', 'uRadio', 'uAlfa', 'uN', 'uRgb', 'uCorrS', 'uSemilla', 'uColor', 'uAltura', 'uCentro', 'uEje', 'uMedida', 'uMascara', 'uHayCinta']);
   uSpray.uKsS = gl.getUniformLocation(progSpray, 'uKsS');
   const uSecador = uniformes(gl, progSecador, ['uRes', 'uCentro', 'uEje', 'uMedida', 'uColor', 'uAltura', 'uRadio', 'uFuerza', 'uRelieve', 'uGiro', 'uMascara', 'uHayCinta']);
@@ -590,8 +591,14 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   //  - cada capa: el color (con alfa) y la altura (cuánta pintura hay en cada punto)
   //  - comp*:   las capas visibles ya juntas (solo se usa cuando se ven 2 o más capas)
   //  - luz:     la imagen ya iluminada; solo se recalcula donde se pintó
+  // El lienzo tiene un tamaño propio, que NO depende de la ventana: la ventana solo decide cómo se ve (ver vista.js).
+  //  ancho, alto:     píxeles de las texturas
+  //  cssAncho/cssAlto: lo que mide en píxeles CSS (a zoom 1). La medida de los pinceles es en píxeles CSS.
   let ancho = 0;
   let alto = 0;
+  let cssAncho = 0;
+  let cssAlto = 0;
+  let tela = TELAS.includes(telaInicial) ? telaInicial : 'lino'; // 'lino' | 'gruesa' | 'tabla'
   let texPintura = null; // color de la capa activa
   let texAltura = null;  // altura de la capa activa
   let texLuz = null;
@@ -648,10 +655,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   let reloj = 0; // cada cambio de pixeles de una capa le pone una versión nueva (nunca se repite): el guardado sabe qué capas cambiaron
   let nVisibles = 0; // cuántas capas se ven, y cuál es si es una sola (con una sola, la luz la lee directo)
   let unicaVisible = null;
+  let leerDirecto = false; // una sola capa visible y del todo opaca: la luz la lee tal cual, sin componer
 
   function crearCapa(nombre, id = ++idCapa) {
     idCapa = Math.max(idCapa, id);
-    const c = { id, nombre, visible: true, version: ++reloj, w: ancho, h: alto, color: crearTextura(fmtColor, ancho, alto), altura: crearTextura(fmtAltura, ancho, alto) };
+    const c = { id, nombre, visible: true, opacidad: 1, version: ++reloj, w: ancho, h: alto, color: crearTextura(fmtColor, ancho, alto), altura: crearTextura(fmtAltura, ancho, alto) };
     todas.add(c);
     return c;
   }
@@ -676,83 +684,95 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   }
 
   function infoCapas() {
-    return capas.map((c) => ({ id: c.id, nombre: c.nombre, visible: c.visible, activa: c === capaActiva }));
+    return capas.map((c) => ({ id: c.id, nombre: c.nombre, visible: c.visible, opacidad: c.opacidad, activa: c === capaActiva }));
   }
 
   function avisarCapas() {
     alCambiarCapas?.(infoCapas(), MAX_CAPAS);
   }
 
-  // Algo de la lista de capas cambió (cuáles hay, el orden, cuáles se ven): se vuelve a componer y a iluminar todo.
-  function capasCambiaron() {
+  // Cuáles capas se ven (y si una sola se ve del todo, la luz la lee directo).
+  function contarVisibles() {
     nVisibles = 0;
     unicaVisible = null;
     for (const c of capas) if (c.visible) { nVisibles++; unicaVisible = c; }
+    leerDirecto = nVisibles === 1 && unicaVisible.opacidad >= 0.999;
+  }
+
+  // Algo de la lista de capas cambió (cuáles hay, el orden, cuáles se ven): se vuelve a componer y a iluminar todo.
+  function capasCambiaron() {
+    contarVisibles();
     zona = null;
     luz(0, 0, ancho, alto);
     pedirDibujo();
     avisarCapas();
   }
 
-  function ajustarTamano() {
-    const dprActual = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(canvas.clientWidth * dprActual));
-    const h = Math.max(1, Math.round(canvas.clientHeight * dprActual));
-    if (w === ancho && h === alto) return;
-
+  // Las texturas de trabajo (la luz, las copias, la composición y la máscara de la cinta) para un lienzo de w x h píxeles.
+  // Las capas y el historial no se tocan: cada una trae su propio tamaño.
+  function montarTamano(w, h) {
     const nuevaLuz = crearTextura(fmtColor, w, h);
     const nuevaCopiaPintura = crearTextura(fmtColor, w, h);
     const nuevaCopiaAltura = crearTextura(fmtAltura, w, h);
     const nuevaCompColor = crearTextura(fmtColor, w, h);
     const nuevaCompAltura = crearTextura(fmtAltura, w, h);
     const nuevaMascara = crearTextura({ interno: gl.R8, formato: gl.RED, tipo: gl.UNSIGNED_BYTE }, w, h);
-
-    // Conserva lo ya pintado (color y altura de cada capa) al cambiar el tamaño de la ventana, y acomoda igual los pasos
-    // del historial: todo queda pegado arriba a la izquierda.
-    for (const c of todas) redimensionar(c, w, h);
-    for (const paso of [...pilaDeshacer, ...pilaRehacer]) if (paso.tipo === 'pintura') redimensionar(paso, w, h);
-    if (texLuz) gl.deleteTexture(texLuz);
-    if (texCopiaPintura) gl.deleteTexture(texCopiaPintura);
-    if (texCopiaAltura) gl.deleteTexture(texCopiaAltura);
-    if (texCompColor) gl.deleteTexture(texCompColor);
-    if (texCompAltura) gl.deleteTexture(texCompAltura);
-    if (texMascara) gl.deleteTexture(texMascara);
+    for (const t of [texLuz, texCopiaPintura, texCopiaAltura, texCompColor, texCompAltura, texMascara]) if (t) gl.deleteTexture(t);
     texMascara = nuevaMascara;
     texCopiaPintura = nuevaCopiaPintura;
     texCopiaAltura = nuevaCopiaAltura;
     texCompColor = nuevaCompColor;
     texCompAltura = nuevaCompAltura;
+    texLuz = nuevaLuz;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fboCopia);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texCopiaPintura, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, texCopiaAltura, 0);
     conectar(fboComp, texCompColor, texCompAltura);
-    texLuz = nuevaLuz;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboLuz);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texLuz, 0);
     ancho = w;
     alto = h;
     canvas.width = w;
     canvas.height = h;
+    canvas.style.width = `${cssAncho}px`;
+    canvas.style.height = `${cssAlto}px`;
+    zona = null;
     dibujarMascara(); // las cintas están en píxeles CSS: con otro tamaño de textura se dibujan de nuevo
+  }
 
-    if (!capas.length) { // la primera vez: una capa vacía
-      const primera = crearCapa('Capa 1');
-      capas.push(primera);
-      activar(primera);
-    } else {
-      activar(capaActiva);
-    }
+  // Cambia el tamaño del lienzo (píxeles CSS y cuántos píxeles de textura hay por cada uno). No toca las capas: quien lo llama
+  // pone las que van con este tamaño (y se ocupa de que luz() las vuelva a iluminar).
+  function fijarTamanoLienzo(cssW, cssH, esc) {
+    cssAncho = Math.max(1, Math.round(cssW));
+    cssAlto = Math.max(1, Math.round(cssH));
+    const w = Math.max(1, Math.round(cssAncho * esc));
+    const h = Math.max(1, Math.round(cssAlto * esc));
+    montarTamano(w, h);
+  }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fboLuz);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texLuz, 0);
-    capasCambiaron(); // al cambiar de tamaño se compone e ilumina todo una vez
+  // Un lienzo "ficticio" para la primera vez: pantalla completa menos el marco, salvo que main.js diga otra cosa.
+  function medidaInicial() {
+    if (lienzoInicial?.cssAncho > 0 && lienzoInicial?.cssAlto > 0) return lienzoInicial;
+    return { cssAncho: Math.max(1, canvas.clientWidth || 800), cssAlto: Math.max(1, canvas.clientHeight || 600), escala: Math.min(window.devicePixelRatio || 1, 2) };
+  }
+
+  function arrancarLienzo() {
+    const m = medidaInicial();
+    fijarTamanoLienzo(m.cssAncho, m.cssAlto, m.escala ?? Math.min(window.devicePixelRatio || 1, 2));
+    const primera = crearCapa('Capa 1');
+    capas.push(primera);
+    activar(primera);
+    capasCambiaron();
   }
 
   // ---- Luz: solo la zona recién pintada ----
   // Estadística para pruebas: cuántos píxeles se iluminaron la última vez.
   const estadistica = { ultimaZona: 0, total: 0 };
 
-  // Junta las capas visibles (de abajo hacia arriba) en texComp*, solo dentro del rectángulo y en una sola pasada.
-  function componer(x0, y0, x1, y1) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fboComp);
+  // Junta las capas de `lista` (de abajo hacia arriba, hasta 5; cada una con su opacidad) en el framebuffer `destino`, solo
+  // dentro del rectángulo y en una sola pasada.
+  function juntarCapas(destino, lista, x0, y0, x1, y1) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, destino);
     gl.viewport(0, 0, ancho, alto);
     gl.disable(gl.BLEND);
     gl.enable(gl.SCISSOR_TEST);
@@ -760,15 +780,17 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.useProgram(progCapas);
     gl.bindVertexArray(vaoVacio);
     let k = 0;
-    for (const c of capas) {
-      if (!c.visible) continue;
+    const opacidades = new Float32Array(5).fill(1);
+    for (const c of lista) {
+      opacidades[k] = c.opacidad;
       gl.activeTexture(gl.TEXTURE0 + k);
       gl.bindTexture(gl.TEXTURE_2D, c.color);
       gl.activeTexture(gl.TEXTURE5 + k);
       gl.bindTexture(gl.TEXTURE_2D, c.altura);
       k++;
     }
-    gl.uniform1i(uCapas.uN, k); // con 0 capas visibles queda todo vacío (solo tela)
+    gl.uniform1i(uCapas.uN, k); // con 0 capas queda todo vacío (solo tela)
+    gl.uniform1fv(uCapas.uOp, opacidades);
     // Las unidades que sobran se llenan con una textura vacía: si quedara una vieja (la compuesta, que ahora se está
     // escribiendo), el navegador vería un bucle entre lo que se lee y lo que se escribe y no dibujaría nada.
     for (let u = k; u < 5; u++) {
@@ -781,6 +803,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.disable(gl.SCISSOR_TEST);
   }
 
+  // Las capas visibles ya juntas en texComp*.
+  function componer(x0, y0, x1, y1) {
+    juntarCapas(fboComp, capas.filter((c) => c.visible), x0, y0, x1, y1);
+  }
+
   function luz(x0, y0, x1, y1) {
     // (x0, y0)-(x1, y1) en píxeles, con y hacia abajo, como las estampas.
     x0 = Math.max(0, Math.floor(x0));
@@ -791,10 +818,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     estadistica.ultimaZona = (x1 - x0) * (y1 - y0);
     estadistica.total = ancho * alto;
 
-    // Con una sola capa visible la luz la lee directo; con 2 o más (o ninguna) lee las capas ya compuestas.
+    // Con una sola capa visible (y del todo opaca) la luz la lee directo; con 2 o más, o una a media opacidad (o ninguna),
+    // lee las capas ya compuestas.
     let tColor;
     let tAltura;
-    if (nVisibles === 1) {
+    if (leerDirecto) {
       tColor = unicaVisible.color;
       tAltura = unicaVisible.altura;
     } else {
@@ -818,6 +846,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.uniform1i(uLuz.uAltura, 1);
     gl.uniform2f(uLuz.uRes, ancho, alto);
     gl.uniform1f(uLuz.uDpr, dpr());
+    gl.uniform1i(uLuz.uTela, TELAS.indexOf(tela));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
   }
@@ -834,7 +863,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   let herramientaActual = PINCELES[pincel] ? pincel : 'redondo';
 
   function dpr() {
-    return ancho / canvas.clientWidth;
+    return ancho / cssAncho;
   }
 
   // Un lápiz con más presión hace el trazo más ancho (mouse y dedo: presión 1 = tamaño completo).
@@ -1205,6 +1234,24 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     if (t) alModificar?.();
   }
 
+  // Descarta un trazo que apenas empezó (por ejemplo, cuando entra un segundo dedo para hacer zoom): la capa vuelve a como estaba
+  // antes de ese trazo y el trazo no queda en el historial. Devuelve true si había un trazo.
+  function cancelarTrazo(id) {
+    const t = trazos.get(id);
+    if (!t) return false;
+    trazos.delete(id);
+    estampas = [];
+    const paso = pasoActual;
+    if (!trazos.size && paso && pilaDeshacer[pilaDeshacer.length - 1] === paso) {
+      pilaDeshacer.pop();
+      ponerCapa(paso.capa, paso);
+      borrarPaso(paso);
+      pasoActual = null;
+      avisarHistorial();
+    }
+    return true;
+  }
+
   function volcarEstampas() {
     if (!estampas.length) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -1218,6 +1265,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.uniform2f(uPincel.uRes, ancho, alto);
     gl.uniform1f(uPincel.uBorrar, tandaBorra ? 1 : 0);
     gl.uniform1f(uPincel.uDpr, dpr());
+    gl.uniform1i(uPincel.uTela, TELAS.indexOf(tela));
     usarMascara(uPincel);
     gl.bindVertexArray(vaoPincel);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufEstampas);
@@ -1410,6 +1458,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       gl.deleteTexture(paso.altura);
       if (!capaEnUso(paso.capa)) borrarTexturasCapa(paso.capa);
     } else {
+      paso.liberar?.(); // lo que el paso guardara aparte (por ejemplo la copia de la capa de abajo al unir dos capas)
       for (const c of paso.refs) if (!capaEnUso(c)) borrarTexturasCapa(c);
     }
   }
@@ -1450,45 +1499,19 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
   }
 
   // Devuelve la capa a lo que guarda el paso.
-  function ponerCapa(capa, paso) {
+  // Los pixeles de la capa vuelven a ser los de la copia (sin volver a iluminar: quien lo llama lo hace).
+  function restaurarPixeles(capa, paso) {
     conectarPaso(paso);
     conectar(fboLeer, capa.color, capa.altura);
     copiarEntre(fboPaso, fboLeer, ancho, alto);
     capa.version = ++reloj;
+  }
+
+  function ponerCapa(capa, paso) {
+    restaurarPixeles(capa, paso);
     zona = null;
     luz(0, 0, ancho, alto);
     pedirDibujo();
-  }
-
-  // Al cambiar el tamaño de la ventana, cada capa y cada copia se acomodan igual que el cuadro (pegadas arriba a la izquierda).
-  // `obj` es una capa o un paso de pintura: lo único que importa es que tenga color, altura, w y h.
-  function redimensionar(obj, w, h) {
-    if (obj.w === w && obj.h === h) return;
-    const color = crearTextura(fmtColor, w, h);
-    const altura = crearTextura(fmtAltura, w, h);
-    conectar(fboAux, color, altura);
-    gl.viewport(0, 0, w, h);
-    gl.disable(gl.BLEND);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.useProgram(progCopia);
-    gl.bindVertexArray(vaoVacio);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, obj.color);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, obj.altura);
-    gl.uniform1i(uCopia.uOrigen, 0);
-    gl.uniform1i(uCopia.uOrigenAltura, 1);
-    gl.uniform2f(uCopia.uResNueva, w, h);
-    gl.uniform2f(uCopia.uResVieja, obj.w, obj.h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.deleteTexture(obj.color);
-    gl.deleteTexture(obj.altura);
-    obj.color = color;
-    obj.altura = altura;
-    obj.w = w;
-    obj.h = h;
-    if (obj.tipo === 'pintura') obj.rect = null; // las coordenadas cambiaron: este paso ya no se puede guardar en el navegador
-    else obj.version = ++reloj;
   }
 
   // Un paso nuevo entra al historial: lo que se podía rehacer ya no vale, y si hay demasiados se va el más viejo.
@@ -1637,22 +1660,141 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     return true;
   }
 
-  // Lienzo en blanco (una sola capa vacía). Se puede deshacer: las capas de antes quedan guardadas en el paso.
-  function lienzoNuevo() {
+  // ---- Transparencia de cada capa ----
+  // La opacidad (de 0 a 1) se aplica al juntar las capas: el color y la altura de la capa se multiplican por ella. Mientras
+  // se mueve el control (`final: false`) solo se ve el cambio; al soltarlo (`final: true`) entra UN paso al historial con
+  // cómo estaba antes de empezar y cómo quedó.
+  const opacidadInicio = new Map(); // capa -> cómo estaba al empezar a mover el control
+
+  function pasoOpacidad(capa, antes, despues) {
+    return {
+      id: ++idPaso, tipo: 'capas', opacidad: true, capaOp: capa, refs: [capa], antes, despues,
+      deshacer() { capa.opacidad = antes; capasCambiaron(); },
+      rehacer() { capa.opacidad = despues; capasCambiaron(); },
+    };
+  }
+
+  function fijarOpacidad(id, valor, { final = false } = {}) {
+    const capa = capas.find((c) => c.id === id);
+    if (!capa || !Number.isFinite(valor)) return false;
+    const v = Math.round(Math.max(0, Math.min(1, valor)) * 100) / 100;
+    if (!opacidadInicio.has(capa)) opacidadInicio.set(capa, capa.opacidad);
+    if (v !== capa.opacidad) {
+      volcarEstampas();
+      capa.opacidad = v;
+      contarVisibles();
+      zona = { x0: 0, y0: 0, x1: ancho, y1: alto }; // se ilumina una vez por cuadro de pantalla, aunque el control mande más
+      pedirDibujo();
+      avisarCapas();
+    }
+    if (final) {
+      const antes = opacidadInicio.get(capa);
+      opacidadInicio.delete(capa);
+      if (antes !== capa.opacidad) {
+        pasoActual = null;
+        empujarPaso(pasoOpacidad(capa, antes, capa.opacidad));
+        alModificar?.();
+      }
+    }
+    return true;
+  }
+
+  // ---- Unir con la de abajo ----
+  // La capa elegida y la que tiene debajo pasan a ser UNA sola (la de abajo, con su nombre), con cada una tal como se veía:
+  // las dos opacidades quedan "horneadas" en los pixeles y la capa nueva es opaca. Para deshacerlo, el paso guarda una copia de la
+  // capa de abajo y la de arriba (que sigue viva mientras el paso esté en el historial).
+  function fusionar(abajo, arriba) {
+    volcarEstampas();
+    conectar(fboCopia, texCopiaPintura, texCopiaAltura); // (las copias del secador y del spray recuerdan otras salidas)
+    juntarCapas(fboCopia, [abajo, arriba], 0, 0, ancho, alto);
+    conectar(fboLeer, abajo.color, abajo.altura);
+    copiarEntre(fboCopia, fboLeer, ancho, alto);
+    abajo.opacidad = 1;
+    abajo.version = ++reloj;
+  }
+
+  // 'ok', o por qué no se puede: 'sin-abajo' (es la de más abajo) u 'oculta' (una de las dos está oculta: no se sabe qué se quiere unir).
+  function puedeUnirAbajo() {
+    const i = capas.indexOf(capaActiva);
+    if (i <= 0) return 'sin-abajo';
+    return capaActiva.visible && capas[i - 1].visible ? 'ok' : 'oculta';
+  }
+
+  function unirAbajo() {
+    const motivo = puedeUnirAbajo();
+    if (motivo !== 'ok') return motivo;
+    volcarEstampas();
+    const i = capas.indexOf(capaActiva);
+    const arriba = capaActiva;
+    const abajo = capas[i - 1];
+    const opacidadAbajo = abajo.opacidad;
+    const copia = copiaDeCapa(abajo); // la capa de abajo tal como estaba
+    fusionar(abajo, arriba);
+    sacarCapa(arriba);
+    activar(abajo);
+    terminarCambioDeCapas({
+      id: ++idPaso, tipo: 'capas', refs: [arriba, abajo], fusion: true,
+      deshacer() {
+        restaurarPixeles(abajo, copia);
+        abajo.opacidad = opacidadAbajo;
+        ponerEnLista(arriba, i);
+        activar(arriba);
+        capasCambiaron();
+      },
+      rehacer() {
+        fusionar(abajo, arriba);
+        sacarCapa(arriba);
+        activar(abajo);
+        capasCambiaron();
+      },
+      liberar() {
+        gl.deleteTexture(copia.color);
+        gl.deleteTexture(copia.altura);
+      },
+    });
+    return 'ok';
+  }
+
+  // ---- Lienzo nuevo ----
+  // Lienzo en blanco (una sola capa vacía), con la forma y la tela que se pidan (por defecto, las de ahora). Se puede deshacer:
+  // las capas de antes quedan guardadas en el paso, con su tamaño y su tela. Cambiar de tamaño no toca esas capas: solo se
+  // cambia el lienzo, y deshacer vuelve a poner el tamaño de antes junto con ellas.
+  function medidaActual() {
+    return { cssAncho, cssAlto, escala: ancho / cssAncho, ancho, alto, tela };
+  }
+
+  function ponerMedida(m) {
+    if (Math.round(m.cssAncho * m.escala) !== ancho || Math.round(m.cssAlto * m.escala) !== alto || m.cssAncho !== cssAncho || m.cssAlto !== cssAlto) {
+      fijarTamanoLienzo(m.cssAncho, m.cssAlto, m.escala);
+    }
+    tela = m.tela;
+    alCambiarLienzo?.(medidaActual());
+  }
+
+  function lienzoNuevo(opciones = {}) {
     volcarEstampas();
     const antes = capas.slice();
     const cintasAntes = copiaCintas();
     const activaAntes = capaActiva;
+    const medidaAntes = medidaActual();
+    const medidaDespues = {
+      cssAncho: opciones.cssAncho > 0 ? Math.round(opciones.cssAncho) : medidaAntes.cssAncho,
+      cssAlto: opciones.cssAlto > 0 ? Math.round(opciones.cssAlto) : medidaAntes.cssAlto,
+      escala: opciones.escala > 0 ? opciones.escala : medidaAntes.escala,
+      tela: TELAS.includes(opciones.tela) ? opciones.tela : medidaAntes.tela,
+    };
+    ponerMedida(medidaDespues); // primero el tamaño: la capa vacía nace con él
     const vacia = crearCapa('Capa 1');
     capas.length = 0;
     capas.push(vacia);
     activar(vacia);
     aplicarCintas([]); // un lienzo nuevo no trae cinta
+    opacidadInicio.clear();
     alLienzoNuevo?.('nuevo'); // (el speedpaint empieza de cero; si se deshace, vuelve el de antes)
     terminarCambioDeCapas({
       id: ++idPaso, tipo: 'capas', refs: [...antes, vacia],
-      deshacer() { capas.length = 0; capas.push(...antes); activar(activaAntes); aplicarCintas(cintasAntes); alLienzoNuevo?.('deshecho'); capasCambiaron(); },
-      rehacer() { capas.length = 0; capas.push(vacia); activar(vacia); aplicarCintas([]); alLienzoNuevo?.('rehecho'); capasCambiaron(); },
+      deshacer() { ponerMedida(medidaAntes); capas.length = 0; capas.push(...antes); activar(activaAntes); aplicarCintas(cintasAntes); alLienzoNuevo?.('deshecho'); capasCambiaron(); },
+      rehacer() { ponerMedida(medidaDespues); capas.length = 0; capas.push(vacia); activar(vacia); aplicarCintas([]); alLienzoNuevo?.('rehecho'); capasCambiaron(); },
     });
   }
 
@@ -1670,7 +1812,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     const y0 = Math.max(0, Math.min(alto - 1, cy - r));
     const x1 = Math.max(x0 + 1, Math.min(ancho, cx + r + 1));
     const y1 = Math.max(y0 + 1, Math.min(alto, cy + r + 1));
-    const tColor = nVisibles === 1 ? unicaVisible.color : texCompColor;
+    const tColor = leerDirecto ? unicaVisible.color : texCompColor;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboLeer);
     gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tColor, 0);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
@@ -1785,7 +1927,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     volcarEstampas();
     const salida = [];
     for (const c of capas) {
-      const info = { id: c.id, nombre: c.nombre, visible: c.visible, version: c.version };
+      const info = { id: c.id, nombre: c.nombre, visible: c.visible, opacidad: c.opacidad, version: c.version };
       if (yaTengo(c.id, c.version)) {
         salida.push(info);
         continue;
@@ -1794,11 +1936,12 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fboLeer);
       salida.push({ ...info, ...leerRegion(0, 0, ancho, alto) });
     }
-    return { ancho, alto, flotante, activa: capaActiva.id, capas: salida, cintas: copiaCintas() };
+    return { ancho, alto, cssAncho, cssAlto, escala: ancho / cssAncho, tela, flotante, activa: capaActiva.id, capas: salida, cintas: copiaCintas() };
   }
 
-  // Pone un cuadro guardado (de leerEstado) sobre el lienzo. Si la ventana es de otro tamaño, queda pegado arriba a la izquierda.
-  // Un cuadro de las versiones anteriores (sin capas: solo color y altura) pasa a ser una capa.
+  // Pone un cuadro guardado (de leerEstado) sobre el lienzo. El lienzo toma el tamaño y la tela del cuadro (si la ventana es de
+  // otro tamaño, el cuadro se ve entero y centrado; ver vista.js). Un cuadro de las versiones anteriores (sin capas: solo color
+  // y altura) pasa a ser una capa, y uno sin medidas en píxeles CSS se mide con la densidad de pantalla de este aparato.
   function cargarEstado(est) {
     const lista = est?.capas ?? (est?.color ? [{ id: 1, nombre: 'Capa 1', visible: true, color: est.color, altura: est.altura }] : []);
     if (!lista.length || lista.length > MAX_CAPAS) return false;
@@ -1810,39 +1953,28 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     for (const p of [...pilaDeshacer.splice(0), ...pilaRehacer.splice(0)]) borrarPaso(p);
     for (const c of [...todas]) borrarTexturasCapa(c);
     capas.length = 0;
+    opacidadInicio.clear();
+
+    const esc = est.escala > 0 ? est.escala : Math.min(window.devicePixelRatio || 1, 2);
+    cssAncho = est.cssAncho > 0 ? Math.round(est.cssAncho) : Math.max(1, Math.round(est.ancho / esc));
+    cssAlto = est.cssAlto > 0 ? Math.round(est.cssAlto) : Math.max(1, Math.round(est.alto / esc));
+    tela = TELAS.includes(est.tela) ? est.tela : 'lino';
+    montarTamano(est.ancho, est.alto);
 
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
     for (const c of lista) {
-      const tColor = crearTextura(fmtColor, est.ancho, est.alto);
-      const tAltura = crearTextura(fmtAltura, est.ancho, est.alto);
-      gl.bindTexture(gl.TEXTURE_2D, tColor);
-      gl.texImage2D(gl.TEXTURE_2D, 0, fmtColor.interno, est.ancho, est.alto, 0, fmtColor.formato, fmtColor.tipo, c.color);
-      // Si el aparato cambió de 16 a 8 bits de altura (o al revés), el relieve se empieza liso.
-      if (c.altura && est.flotante === flotante && c.altura.length === est.ancho * est.alto) {
-        gl.bindTexture(gl.TEXTURE_2D, tAltura);
-        gl.texImage2D(gl.TEXTURE_2D, 0, fmtAltura.interno, est.ancho, est.alto, 0, fmtAltura.formato, fmtAltura.tipo, c.altura);
-      }
       const capa = crearCapa(c.nombre ?? nombreLibre(), Number.isInteger(c.id) ? c.id : ++idCapa);
       capa.visible = c.visible !== false;
-      conectar(fboLeer, capa.color, capa.altura);
-      gl.viewport(0, 0, ancho, alto);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(progCopia);
-      gl.bindVertexArray(vaoVacio);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tColor);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, tAltura);
-      gl.uniform1i(uCopia.uOrigen, 0);
-      gl.uniform1i(uCopia.uOrigenAltura, 1);
-      gl.uniform2f(uCopia.uResNueva, ancho, alto);
-      gl.uniform2f(uCopia.uResVieja, est.ancho, est.alto);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.deleteTexture(tColor);
-      gl.deleteTexture(tAltura);
+      capa.opacidad = Number.isFinite(c.opacidad) ? Math.max(0, Math.min(1, c.opacidad)) : 1;
+      gl.bindTexture(gl.TEXTURE_2D, capa.color);
+      gl.texImage2D(gl.TEXTURE_2D, 0, fmtColor.interno, ancho, alto, 0, fmtColor.formato, fmtColor.tipo, c.color);
+      // Si el aparato cambió de 16 a 8 bits de altura (o al revés), el relieve se empieza liso.
+      if (c.altura && est.flotante === flotante && c.altura.length === ancho * alto) {
+        gl.bindTexture(gl.TEXTURE_2D, capa.altura);
+        gl.texImage2D(gl.TEXTURE_2D, 0, fmtAltura.interno, ancho, alto, 0, fmtAltura.formato, fmtAltura.tipo, c.altura);
+      }
       capas.push(capa);
     }
     activar(capas.find((c) => c.id === est.activa) ?? capas[capas.length - 1]);
@@ -1850,6 +1982,7 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     pasoActual = null;
     avisarHistorial();
     capasCambiaron();
+    alCambiarLienzo?.(medidaActual());
     return true;
   }
 
@@ -1916,6 +2049,11 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
         salida.push({ tipo: 'cinta', antes: copiaCintas(paso.antes), despues: copiaCintas(paso.despues) });
         continue;
       }
+      if (paso.opacidad) { // un cambio de transparencia: se guarda tal cual, sin pixeles
+        if (!capas.includes(paso.capaOp)) break;
+        salida.push({ tipo: 'opacidad', capa: paso.capaOp.id, antes: paso.antes, despues: paso.despues });
+        continue;
+      }
       if (paso.agregada) {
         if (!capas.includes(paso.agregada)) break;
         salida.push({ tipo: 'agregar', capa: paso.agregada.id, indice: paso.indice, antes: paso.antes?.id ?? null });
@@ -1945,6 +2083,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
       }
       if (!capas.some((c) => c.id === r.capa)) return 0;
       if (r.tipo === 'agregar') continue;
+      if (r.tipo === 'opacidad') {
+        if (![r.antes, r.despues].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)) return 0;
+        continue;
+      }
       if (!(r.w > 0 && r.h > 0) || r.x < 0 || r.y < 0 || r.x + r.w > ancho || r.y + r.h > alto) return 0;
       if (r.color?.length !== r.w * r.h * 4 || r.altura?.length !== r.w * r.h) return 0;
     }
@@ -1958,6 +2100,10 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
         continue;
       }
       const capa = capas.find((c) => c.id === r.capa);
+      if (r.tipo === 'opacidad') { // la capa ya tiene su opacidad: solo se arma el paso que la cambia
+        nuevos.push(pasoOpacidad(capa, r.antes, r.despues));
+        continue;
+      }
       if (r.tipo === 'agregar') { // la capa ya está: solo se arma el paso que la saca
         nuevos.push(pasoAgregar(capa, r.indice, capas.find((c) => c.id === r.antes) ?? capas[0]));
         continue;
@@ -2011,14 +2157,13 @@ export function crearPintura(canvas, { color = '#C47A5A', pincel = 'redondo', al
     gl.blitFramebuffer(0, 0, ancho, alto, 0, 0, ancho, alto, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   }
 
-  new ResizeObserver(ajustarTamano).observe(canvas);
-  window.addEventListener('resize', ajustarTamano);
-  ajustarTamano();
+  arrancarLienzo();
 
   return {
-    empezarTrazo, seguirTrazo, terminarTrazo, fijarPincel, cargarPincel,
+    empezarTrazo, seguirTrazo, terminarTrazo, cancelarTrazo, fijarPincel, cargarPincel,
     guardarPaso, deshacer, rehacer, lienzoNuevo, exportarPNG, capturarFoto, leerEstado, cargarEstado, leerPasos, cargarPasos,
-    agregarCapa, borrarCapa, activarCapa, fijarVisible, moverCapa, tomarColor,
+    agregarCapa, borrarCapa, activarCapa, fijarVisible, moverCapa, tomarColor, fijarOpacidad, unirAbajo, puedeUnirAbajo,
+    medida: medidaActual, tela: () => tela,
     fijarTamano, tamanoDe: (nombre) => PINCELES[nombre]?.tamano ?? null,
     ponerCinta, quitarCinta, quitarCintas, voltearCinta, cintaCerca, cintas: () => copiaCintas(), maxCintas: MAX_CINTAS, anchoCinta: ANCHO_CINTA,
     capas: infoCapas,

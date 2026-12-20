@@ -1,20 +1,14 @@
 // La mesa de trabajo: un panel que sube desde abajo del lienzo.
 //
-// - En PC se baja y se sube con la rueda del mouse (o el panel táctil). Sigue a la rueda y, al parar, se acomoda
-//   arriba o abajo, así que una sola vuelta de rueda basta.
+// - En PC se abre y se cierra con la barra espaciadora (la rueda del mouse ya no la mueve: cambia el tamaño de la herramienta;
+//   ver main.js). Escape también la cierra.
 // - En el celular el dedo pinta, así que hay una pestañita abajo: se toca (abre o cierra) o se arrastra
-//   (el panel sigue al dedo y, al soltar, se acomoda según hacia dónde ibas).
+//   (el panel sigue al dedo y, al soltar, se acomoda según hacia dónde ibas). En PC también se puede hacer clic en la pestaña.
 // - Con el teclado: la pestaña es un botón, y Escape cierra la mesa.
 //
 // El lienzo no se mueve ni cambia de tamaño (si no, se recortaría lo pintado): la mesa lo tapa desde abajo y
 // deja una franja de lienzo arriba para comparar colores.
 
-// Rueda: un roce suelto no debe abrir la mesa, pero una vuelta de verdad (un "clic" de rueda son ~100 px) sí.
-const DISTANCIA_RUEDA = 360; // píxeles de rueda para recorrer la mesa entera
-const UMBRAL_RUEDA = 0.25; // cuánto hay que recorrer (de 0 a 1) para que se abra o se cierre; menos que eso, vuelve
-const RUIDO_RUEDA = 4; // px: un hormigueo más chico que esto no empieza un gesto
-const PAUSA_RUEDA = 150; // ms sin ruedita para dar por terminado el gesto
-const ENFRIAR_RUEDA = 350; // ms después de acomodarse en que se ignora lo que sigue girando en el mismo sentido (inercia)
 const VELOCIDAD_SOLTAR = 0.0012; // fracción de mesa por ms: más rápido que esto decide el sentido al soltar
 
 export function crearMesa({ mesa, pestana, interior, ocupado = () => false, alCambiar = () => {} }) {
@@ -40,53 +34,10 @@ export function crearMesa({ mesa, pestana, interior, ocupado = () => false, alCa
     pestana.setAttribute('aria-expanded', String(abierta));
     const texto = abierta ? 'Cerrar la mesa de trabajo' : 'Abrir la mesa de trabajo';
     pestana.setAttribute('aria-label', texto);
-    pestana.title = abierta ? `${texto} (en PC, sube con la rueda)` : `${texto} (en PC, baja con la rueda)`;
+    pestana.title = `${texto} (en PC, barra espaciadora)`;
     if (!abierta && enfocar && interior.contains(document.activeElement)) pestana.focus({ preventScroll: true });
     alCambiar(abierta);
   }
-
-  // ---- Rueda del mouse / panel táctil ----
-
-  let enRueda = false;
-  let sentido = 0;
-  let temporizador = 0;
-  let enfriarHasta = 0; // la rueda o el panel táctil siguen girando un rato solos: no cuenta como un gesto nuevo
-  let sentidoAnterior = 0;
-
-  window.addEventListener(
-    'wheel',
-    (e) => {
-      if (e.ctrlKey || e.metaKey || ocupado()) return; // ctrl + rueda es zoom del navegador
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      let dy = e.deltaY;
-      if (e.deltaMode === 1) dy *= 16;
-      else if (e.deltaMode === 2) dy *= window.innerHeight;
-      if (!dy) return;
-      // Si la mesa tiene más cosas de las que caben (pantallas bajitas), primero se recorre por dentro.
-      if (abierta && interior.contains(e.target) && interior.scrollHeight > interior.clientHeight + 1) {
-        const alInicio = interior.scrollTop <= 0;
-        const alFinal = interior.scrollTop + interior.clientHeight >= interior.scrollHeight - 1;
-        if ((dy < 0 && !alInicio) || (dy > 0 && !alFinal)) return;
-      }
-      e.preventDefault();
-      // La inercia del panel táctil (o una rueda libre) sigue girando después del gesto: se ignora, salvo que
-      // vaya al revés (quien gira al revés quiere cerrar lo que acaba de abrir).
-      if (!enRueda && performance.now() < enfriarHasta && Math.sign(dy) === sentidoAnterior) return;
-      if (!enRueda && Math.abs(dy) < RUIDO_RUEDA) return;
-      enRueda = true;
-      sentido = Math.sign(dy);
-      pintar(t + dy / DISTANCIA_RUEDA, false);
-      clearTimeout(temporizador);
-      temporizador = setTimeout(() => {
-        enRueda = false;
-        sentidoAnterior = sentido;
-        enfriarHasta = performance.now() + ENFRIAR_RUEDA;
-        // Hacia abajo se abre si pasó del umbral; hacia arriba se cierra si bajó del umbral. Si no, vuelve a donde estaba.
-        fijar(sentido > 0 ? (t > UMBRAL_RUEDA ? 1 : 0) : t < 1 - UMBRAL_RUEDA ? 0 : 1);
-      }, PAUSA_RUEDA);
-    },
-    { passive: false },
-  );
 
   // ---- Pestaña: toque o arrastre ----
 
@@ -148,6 +99,6 @@ export function crearMesa({ mesa, pestana, interior, ocupado = () => false, alCa
     estaAbierta: () => abierta,
     // Para las pruebas: cuánto de la mesa se ve (0 a 1) y si hay un gesto en marcha.
     progreso: () => t,
-    enGesto: () => enRueda || !!arrastre,
+    enGesto: () => !!arrastre,
   };
 }

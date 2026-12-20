@@ -4,16 +4,30 @@
 
 const PASOS = [
   { titulo: 'Un lienzo para ti', texto: 'Pinta con el dedo, el lápiz o el mouse. Arriba solo está el lienzo; todo lo demás vive en la mesa de trabajo.' },
-  { titulo: 'Abre la mesa', texto: 'Toca la pestañita «Mesa» (en PC, baja con la rueda del mouse). Ahí están la paleta, las herramientas, las capas y el sonido.' },
+  { titulo: 'Abre la mesa', texto: 'Toca la pestañita «Mesa» (en PC, pulsa la barra espaciadora). Ahí están la paleta, las herramientas, las capas y el sonido.' },
   { titulo: 'Toma color y mezcla', texto: 'Toca una bolita de la paleta para cargar el pincel. Arrastra por el centro de la madera para mezclar: azul y amarillo dan verde, y se oye el roce espeso de la pintura.' },
-  { titulo: 'Herramientas por familias', texto: 'Pinceles, espátulas, efectos y utilidades (borrador, gotero y cinta). Toca una familia para ver sus herramientas y elige una.' },
-  { titulo: 'Tu cuadro está a salvo', texto: 'Hay capas, deshacer y rehacer. El cuadro se guarda solo en este navegador, y puedes salvarlo en la galería y ver cómo se pintó.' },
+  { titulo: 'Herramientas por familias', texto: 'Pinceles, espátulas, efectos y utilidades (borrador, gotero y cinta). Toca una familia para ver sus herramientas y elige una. En PC, cada herramienta tiene su letra (se ve en su esquina) y la rueda del mouse cambia su tamaño.' },
+  {
+    titulo: 'Acerca, mueve y mira entero',
+    texto: 'Con dos dedos acercas y mueves el lienzo. «Vista completa» te devuelve al cuadro entero.',
+    teclas: [
+      ['Espacio', 'abre y cierra la mesa'],
+      ['Rueda', 'cambia el tamaño de la herramienta'],
+      ['Ctrl + rueda', 'acerca y aleja (o + y -)'],
+      ['Botón del medio', 'mueve el lienzo (también el derecho)'],
+      ['0', 'vista completa'],
+      ['Ctrl + Z', 'deshacer'],
+      ['Ctrl + Y', 'rehacer (o Ctrl + Mayús + Z)'],
+    ],
+  },
+  { titulo: 'Tu cuadro está a salvo', texto: 'Hay capas (con transparencia, y se pueden unir), deshacer y rehacer. El lienzo nuevo se elige de la forma y la tela que quieras. El cuadro se guarda solo en este navegador, y puedes salvarlo en la galería y ver cómo se pintó.' },
 ];
 
 export function crearGuia({ dialogo, alAbrirMesa = () => {}, recordar = () => {}, ocupado = () => false }) {
   const paso = dialogo.querySelector('#guia-paso');
   const titulo = dialogo.querySelector('#guia-titulo');
   const texto = dialogo.querySelector('#guia-texto');
+  const teclas = dialogo.querySelector('#guia-teclas');
   const puntos = dialogo.querySelector('#guia-puntos');
   const siguiente = dialogo.querySelector('#guia-siguiente');
   const atras = dialogo.querySelector('#guia-atras');
@@ -27,6 +41,13 @@ export function crearGuia({ dialogo, alAbrirMesa = () => {}, recordar = () => {}
     paso.textContent = `Paso ${i + 1} de ${PASOS.length}`;
     titulo.textContent = p.titulo;
     texto.textContent = p.texto;
+    teclas.replaceChildren();
+    teclas.hidden = !p.teclas;
+    for (const [tecla, que] of p.teclas ?? []) {
+      const fila = document.createElement('li');
+      fila.append(Object.assign(document.createElement('kbd'), { textContent: tecla }), Object.assign(document.createElement('span'), { textContent: que }));
+      teclas.append(fila);
+    }
     [...puntos.children].forEach((d, k) => d.classList.toggle('actual', k === i));
     const ultimo = i === PASOS.length - 1;
     siguiente.textContent = ultimo ? 'Empezar a pintar' : 'Siguiente';

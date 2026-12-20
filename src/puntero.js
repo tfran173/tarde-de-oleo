@@ -6,7 +6,7 @@
 //  - espátula y alisador: una franja cruzada al avance (se gira sola hacia donde mueves la mano, igual que la hoja).
 //  - gotero y cinta: una mira chica (el gotero toma un color; la cinta se tiende desde donde empiezas).
 // Con mouse o lápiz sigue al puntero (y se esconde al salir del lienzo); con el dedo aparece mientras tocas.
-// Las medidas son píxeles CSS, las mismas que usa el motor de pintura.
+// Las medidas son píxeles CSS del cuadro, las mismas que usa el motor de pintura (con zoom, se multiplican por el zoom).
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -30,6 +30,7 @@ export function crearPuntero({ elemento, grupo, info }) {
   let y = 0;
   let visible = false;
   let escala = 1;
+  let zoom = 1; // el zoom de la vista: la herramienta se ve más grande o más chica, como la pintura que deja
   let dx = 1; // hacia dónde va la mano (suavizado como lo hace el motor): la hoja de la espátula va cruzada a esto
   let dy = 0;
   let pendiente = false;
@@ -63,7 +64,7 @@ export function crearPuntero({ elemento, grupo, info }) {
     let grados = 0;
     if (datos.forma === 'plano') grados = (datos.angulo * 180) / Math.PI;
     else if (datos.forma === 'espatula' || datos.forma === 'alisador') grados = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-    grupo.setAttribute('transform', `rotate(${grados.toFixed(1)}) scale(${escala.toFixed(3)})`);
+    grupo.setAttribute('transform', `rotate(${grados.toFixed(1)}) scale(${(escala * zoom).toFixed(3)})`);
   }
 
   function pintar() {
@@ -121,5 +122,12 @@ export function crearPuntero({ elemento, grupo, info }) {
   }
 
   refrescar();
-  return { refrescar, mover, ocultar, mostrarEn, esVisible: () => visible, tipo: () => tipo, herramienta: (n) => refrescar(n) };
+  // El zoom de la vista cambió: el puntero crece o se achica con él (la medida de la herramienta es la del cuadro).
+  function fijarZoom(z) {
+    if (Math.abs(z - zoom) < 1e-4) return;
+    zoom = z;
+    if (datos) giro();
+  }
+
+  return { refrescar, mover, ocultar, mostrarEn, fijarZoom, esVisible: () => visible, tipo: () => tipo, herramienta: (n) => refrescar(n) };
 }

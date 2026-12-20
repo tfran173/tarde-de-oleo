@@ -1,4 +1,4 @@
-// Las cintas de pintor, dibujadas encima del lienzo (un SVG del mismo tamaño que el lienzo; no recibe toques ni sale en el PNG).
+// Las cintas de pintor, dibujadas encima del lienzo (un SVG del mismo tamaño que el lienzo, dentro de su escenario; no recibe toques ni sale en el PNG).
 //
 // Cada cinta es una recta que parte el lienzo en dos: el lado de rayitas está TAPADO (ahí no se pinta) y el otro está libre.
 // La tira de cinta va pegada al lado tapado, y la pintura se corta justo en su borde. El motor (pintura.js) guarda las cintas
@@ -40,14 +40,14 @@ export function crearCintas({ svg, lienzo, ancho = 16 }) {
   const vista = el('g'); // la cinta que se está tendiendo ahora (todavía no es parte del cuadro)
   svg.append(defs, capa, vista);
 
-  // Pone el SVG justo encima del lienzo (el lienzo no ocupa toda la pantalla: tiene margen).
+  // El SVG va dentro del mismo escenario que el lienzo (se mueven y se agrandan juntos) y mide lo mismo que el lienzo, en
+  // píxeles CSS del cuadro: las coordenadas de las cintas son las del lienzo, con el zoom que tenga.
   function ubicar() {
-    const r = lienzo.getBoundingClientRect();
-    svg.style.left = `${r.left}px`;
-    svg.style.top = `${r.top}px`;
-    svg.style.width = `${r.width}px`;
-    svg.style.height = `${r.height}px`;
-    svg.setAttribute('viewBox', `0 0 ${r.width} ${r.height}`);
+    const w = lienzo.offsetWidth;
+    const h = lienzo.offsetHeight;
+    svg.style.width = `${w}px`;
+    svg.style.height = `${h}px`;
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   }
 
   function dibujar(c, clase = '') {
