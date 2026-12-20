@@ -48,6 +48,7 @@ Una etapa por conversación.
 | 6h | Cinta de pintor, pincel seco, alisador, tamaño ajustable y puntero real | ✅ Hecha (en revisión, pull request abierto) |
 | 6i | Pulir los sonidos: una voz por herramienta, ambientes nuevos que no se cortan, ronroneo audible y tres volúmenes | ✅ Hecha (en revisión, pull request abierto) |
 | 6j | Pulido: sonido al mezclar en la paleta, herramientas en familias, retoques de dibujo y guía de la primera vez | ✅ Hecha (en revisión, pull request abierto) |
+| 6k | Teclas y rueda, zoom y mover, transparencia y unir capas, lienzos de otras formas y tres telas | ✅ Hecha (en revisión, pull request abierto) |
 | 7 | Android y publicación | ⬜ Pendiente |
 
 ### 1. Base del proyecto ✅
@@ -142,6 +143,17 @@ Todo con capas, deshacer, autoguardado y bien en Android Chrome; cada herramient
 - Archivos nuevos: `src/proceso.js` (grabador, reproductor y video), `src/galeria.js` (la pantalla), `src/galeria-bd.js` (datos), `src/descarga.js`, `src/zip.js`, `pruebas/galeria.mjs`. `src/guardado.js` pasa a la base de datos versión 2 (seis tiendas; la de antes no se toca).
 - `pintura.capturarFoto(lado)`: la GPU achica el cuadro ya iluminado (un `blitFramebuffer`) y solo se leen los píxeles chicos.
 **Prueba:** pintar con capas, deshacer, salvar con título, ver el cuadro colgado, abrirlo, verlo pintarse y bajar imagen y video.
+
+### 6k. Teclas, zoom, capas con transparencia, lienzos de otras formas y telas ✅
+**Pedido de Tomas:**
+1. **Teclas:** la barra espaciadora abre y cierra la mesa (la ruedita ya no); la ruedita cambia el tamaño de la herramienta mientras pinta; una letra por herramienta (a la vista en la mesa y en la guía); Ctrl+Z deshacer y Ctrl+Y / Ctrl+Mayús+Z rehacer.
+2. **Zoom y mover** el lienzo (PC y dos dedos en el celular), con una forma fácil de volver a la vista completa.
+3. **Capas:** transparencia por capa y unir una capa con la de abajo.
+4. **Lienzos** cuadrado, vertical y panorámico al crear uno nuevo, centrados en pantalla (también al girar el celular o abrir un cuadro de la galería hecho en otra pantalla).
+5. **Tela a elegir** al crear un lienzo: lino fino, tela gruesa y tabla de madera (cambia la textura y el relieve).
+Todo con deshacer, autoguardado, galería y speedpaint.
+- Archivos nuevos: `src/vista.js` (zoom y desplazamiento), `pruebas/teclas-vista-lienzos.mjs`, `pruebas/vista-celular.mjs`, `pruebas/galeria-formatos.mjs`.
+**Prueba:** barra espaciadora, rueda y letras; Ctrl + rueda y botón del medio; pellizcar con dos dedos; unir dos capas con una transparente y deshacerlo; crear un lienzo vertical con tabla, recargar, salvarlo en la galería, girar la pantalla y abrirlo.
 
 ### 7. Android y publicación
 Prueba en Android y publicación en GitHub Pages.
@@ -561,3 +573,36 @@ Prueba en Android y publicación en GitHub Pages.
 - Un cuadro salvado en una pantalla de otro tamaño (por ejemplo, al girar el celular) se abre pegado arriba a la izquierda, como ya pasaba con el guardado automático.
 - La galería es de este navegador: no se comparte entre aparatos ni con otro navegador del mismo aparato. "Bajar todos" y "Bajar imagen" son la copia de seguridad; no hay un botón para volver a subir imágenes.
 - Un cuadro con muchas capas y mucha pintura pesa varios megas (guarda cada capa completa con su relieve); el navegador pide almacenamiento persistente al empezar, pero puede negarlo.
+
+
+## Registro de teclas, zoom, capas con transparencia, formas de lienzo y telas (6k)
+
+**La decisión grande: el lienzo ya no es la ventana.** Antes las texturas del motor medían lo mismo que la ventana (y al girar el celular el cuadro se recortaba o se pegaba arriba a la izquierda). Ahora el lienzo tiene **su propio tamaño** (`cssAncho` × `cssAlto` en píxeles CSS y `escala` = píxeles de textura por píxel CSS, el `devicePixelRatio` de cuando se creó, hasta 2) y la ventana solo decide **cómo se ve**. Con eso salen casi gratis el zoom, el centrado y abrir un cuadro de otra pantalla.
+- `src/vista.js`: guarda el punto del cuadro que está al centro del área visible y el zoom. Todo es un `transform` de CSS sobre `#escenario` (el `<canvas>` y el SVG de las cintas dentro del mismo contenedor): no se vuelve a pintar nada. La vista completa es `min(área / cuadro, 1)` (no se agranda más allá de su tamaño natural). Se recalcula sola al cambiar la ventana, salvo que estés mirando un detalle. Zoom máximo: 6.
+- `main.js` pasa de escuchar el `<canvas>` a escuchar `#escena` (todo el espacio): `punto(e)` convierte pantalla → píxeles del cuadro con `vista.aCuadro`. Un toque fuera del cuadro no pinta. El puntero crece con el zoom (`puntero.fijarZoom`; el trazo del puntero no engorda: `vector-effect`).
+- `pintura.js`: `ajustarTamano`/`ResizeObserver`/`redimensionar` y el shader `FS_COPIA` desaparecen. `montarTamano(w, h)` crea las texturas de trabajo (luz, copias, composición, máscara) y no toca las capas. `cargarEstado` toma el tamaño y la tela del cuadro guardado.
+- **Lienzo nuevo con otra forma y deshacer:** cada capa y cada paso de pixeles guardan su propio tamaño (`w`, `h`) y no se redimensionan nunca. El paso «lienzo nuevo» guarda la medida de antes y la de después (con la tela): deshacer vuelve a poner el tamaño, la tela y las capas de antes; rehacer, las de después. Los pasos viejos que quedan debajo siguen siendo del tamaño de antes, así que son coherentes cuando se llega a ellos.
+
+**Telas** (`GLSL_TELA` en `pintura.js`, una sola trama para la luz y el pincel seco, con `uTela` = 0 lino fino, 1 tela gruesa, 2 tabla de madera): el lino sigue **idéntico** al de antes. La tela gruesa tiene hilos de 6,4 px (el lino, 3,4), más irregulares, un crudo más oscuro, más contraste y relieve propio con la luz de la ventana (la normal sale de cuánto cambia el peso de la trama de un píxel al vecino). La tabla de madera tiene vetas que ondulan, fibras largas y poros, color de pino claro con bandas, y el mismo relieve. Para el relieve de la tela se evalúa la trama 3 veces por píxel (tela gruesa y tabla); el lino, 1.
+
+**Transparencia por capa:** `opacidad` (0 a 1) en cada capa; `FS_CAPAS` multiplica el color y la altura de la capa por su opacidad al juntar (color y altura ya van premultiplicados por el alfa, así que se compone igual que el pincel). Con una sola capa visible pero a media opacidad la luz ya no la lee directo, sino compuesta (`leerDirecto`). Mientras mueves el control solo se ve el cambio; al soltar entra **un** paso al historial (`pasoOpacidad`), que también se guarda con el historial del navegador (tipo `'opacidad'` en `guardado.js`, sin pixeles).
+
+**Unir con la de abajo** (`unirAbajo`): una pasada de `FS_CAPAS` con las dos capas (y sus opacidades) hacia `texCopia*`, y de ahí a la capa de abajo, que queda opaca; la de arriba sale de la lista pero sigue viva mientras el paso esté en el historial. Costo en memoria: el paso guarda una copia de la capa de abajo (6 bytes por píxel), que se libera al salir del historial (`liberar()`).
+
+**Teclado y rueda:** un solo `keydown` (Espacio, letras, `[` `]`, `+` `-` `0`, Ctrl+Z/Y/S) que se ignora con la bienvenida, la galería o un `<dialog>` abierto, o escribiendo en un campo (los `range` sí dejan pasar las teclas). El Espacio también se detiene al soltarlo (`keyup`) para no «tocar» el botón que tenga el foco. La rueda se escucha en `window` pero solo actúa sobre `#escena`: sobre la mesa se desplaza como siempre. `mesa.js` ya no tiene código de rueda. Un clic de rueda son ~100 px y hace 2 pasos de ~10 % (un panel táctil llega en trocitos y se acumula).
+
+**Dos dedos** (`dedoTocaEscena` y compañía en `main.js`): el segundo dedo dentro de los primeros 600 ms descarta lo que hizo el primero (`pintura.cancelarTrazo` devuelve la capa a como estaba y saca el paso del historial) y arranca el pellizco (`vista.zoomYMover`: zoom alrededor del punto medio y desplazamiento del punto medio). Con un trazo largo en marcha, el segundo dedo se ignora. Al levantar un dedo del pellizco, el otro no pinta hasta que lo levantes.
+
+**Guardado:** el registro agrega (sin subir la versión) `cssAncho`, `cssAlto`, `escala`, `tela` y, por capa, `opacidad`. Un cuadro de antes (sin esos campos) se abre como forma «pantalla» con la densidad de este aparato, lino fino y capas opacas.
+
+**Probado** (Chromium con GPU por software, `node pruebas/…`): `teclas-vista-lienzos.mjs` (PC 1280 x 800: Espacio, rueda sin abrir la mesa, 13 letras, tamaño con la rueda también pintando, Ctrl+Z/Y/Mayús+Z, Ctrl + rueda hacia el puntero, pintar con zoom en el punto exacto, botón del medio y derecho, `+` `-` `0`, botón de vista completa, transparencia con deshacer y rehacer, unir con deshacer y rehacer y el cuadro idéntico, recargar con transparencia, cuadrado/vertical/panorámico centrados, deshacer y rehacer lienzos nuevos con otras formas y telas, recargar, ventana girada, fondos distintos por tela); `vista-celular.mjs` (Pixel 7 emulado con toques reales de CDP: un dedo pinta, pellizco que acerca sin dejar mancha ni paso, dos dedos que mueven, pintar con zoom, segundo dedo ignorado en trazo largo, vista completa, girar la pantalla); `galeria-formatos.mjs` (cuadro vertical con tabla y capa transparente: recargar, historial, galería, video con la forma del lienzo, abrir en una pantalla de otro tamaño y seguir pintando). Los scripts anteriores siguen pasando, salvo un chequeo de `sonido.mjs` («cada trazo nace con su propio tono») que ya fallaba antes de este cambio en este entorno.
+
+**Pendiente / a tener en cuenta**
+- **No probado en un Android real ni con dedos reales:** los toques son de Chromium emulado (Pixel 7). Falta ver la fluidez del pellizco, de la barra de transparencia (vuelve a componer e iluminar todo el cuadro en cada cuadro de pantalla) y de la tela gruesa o la tabla (la luz evalúa la trama 3 veces por píxel) en una GPU de gama media. Tampoco se probó en Safari ni en iPhone.
+- **Pellizco del panel táctil de una laptop:** llega como Ctrl + rueda y se probó así (Ctrl apretado + rueda), no con un panel táctil real. En un Mac sin botón del medio, mover el lienzo se hace con el botón derecho (dos dedos apretando) o con zoom + dedos.
+- **Letras rápidas:** se leen de `e.key`, pensadas para teclados latinos; con otro alfabeto no andarían (la guía y los botones siguen sirviendo).
+- Con mucho zoom la imagen se ve granulada: el cuadro tiene los píxeles de su pantalla (hasta 2 por píxel CSS), el zoom no inventa detalle.
+- **El historial guardado se corta** en un «lienzo nuevo» y en «unir capas» (como ya pasaba al borrar una capa): tras recargar no se puede deshacer más atrás de ellos. La transparencia, agregar capa y las cintas sí viajan.
+- Si el segundo dedo cancela el primer trazo, lo que se podía **rehacer** ya se había borrado al empezar ese trazo y no vuelve.
+- Un cuadro viejo guardado en un aparato de otra densidad de pantalla se abre con la densidad del aparato actual: se ve entero, pero los pinceles pueden parecer más grandes o más chicos que cuando se pintó.
+- La forma «Pantalla» es la del área disponible *en ese momento*; al girar el celular el cuadro no cambia de forma (ese es el punto), así que en un celular vertical un lienzo «Pantalla» se verá chico si se abre acostado.

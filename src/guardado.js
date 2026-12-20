@@ -13,7 +13,7 @@ const CLAVE = 'actual';
 //  - galeria-datos / galeria-imagen / galeria-proceso: lo pesado de cada cuadro salvado (las capas, la imagen y el speedpaint),
 //    aparte para que abrir la galería no tenga que leer todo.
 const TIENDAS = ['cuadro', 'proceso', 'galeria', 'galeria-datos', 'galeria-imagen', 'galeria-proceso'];
-const VERSION = 2; // 1 = un solo cuadro sin capas (se sigue pudiendo leer). Las cintas se agregaron después sin cambiar la versión: un cuadro sin `cintas` no tiene.
+const VERSION = 2; // 1 = un solo cuadro sin capas (se sigue pudiendo leer). Las cintas, la transparencia de cada capa, la tela y la medida del lienzo (cssAncho, cssAlto, escala) se agregaron después sin cambiar la versión: un cuadro sin ellas usa lo de siempre (capas opacas, lino fino, medida de esta pantalla).
 const VERSION_BD = 2; // la base de datos: la 1 solo tenía la tienda 'cuadro'
 
 export function abrir() {
@@ -114,7 +114,7 @@ async function comprimirCapa(c) {
 }
 
 // Los pasos que no llevan pixeles (agregar una capa, poner o quitar cintas) se guardan tal cual.
-const sinPixeles = (p) => p.tipo === 'agregar' || p.tipo === 'cinta';
+const sinPixeles = (p) => p.tipo === 'agregar' || p.tipo === 'cinta' || p.tipo === 'opacidad';
 
 function armarRegistro(cuadro, mezcla, capas, pasos) {
   return {
@@ -122,6 +122,10 @@ function armarRegistro(cuadro, mezcla, capas, pasos) {
     fecha: Date.now(),
     ancho: cuadro.ancho,
     alto: cuadro.alto,
+    cssAncho: cuadro.cssAncho,
+    cssAlto: cuadro.cssAlto,
+    escala: cuadro.escala,
+    tela: cuadro.tela,
     flotante: cuadro.flotante,
     activa: cuadro.activa,
     capas,
@@ -138,7 +142,7 @@ export async function comprimirCuadro(cuadro, mezcla) {
   for (const c of cuadro.capas) {
     if (!c.color) throw new Error('Falta una capa para guardar');
     const z = await comprimirCapa(c);
-    capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, gz: z.gz, color: z.color, altura: z.altura });
+    capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, opacidad: c.opacidad, gz: z.gz, color: z.color, altura: z.altura });
   }
   return armarRegistro(cuadro, mezcla, capas, []);
 }
@@ -154,7 +158,7 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
     if (c.color) cacheCapas.set(c.id, await comprimirCapa(c));
     const z = cacheCapas.get(c.id);
     if (!z || z.version !== c.version) throw new Error('Falta una capa para guardar');
-    capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, gz: z.gz, color: z.color, altura: z.altura });
+    capas.push({ id: c.id, nombre: c.nombre, visible: c.visible, opacidad: c.opacidad, gz: z.gz, color: z.color, altura: z.altura });
   }
   // Pasos de deshacer: los nuevos se comprimen; los que ya se guardaron antes salen del caché.
   const idsPasos = new Set(pasos.filter((p) => !sinPixeles(p)).map((p) => p.id));
@@ -167,6 +171,10 @@ export async function guardarCuadro(cuadro, mezcla, pasos = []) {
     }
     if (p.tipo === 'cinta') { // un cambio de cintas: cómo estaban y cómo quedaron
       guardados.push({ tipo: 'cinta', antes: p.antes, despues: p.despues });
+      continue;
+    }
+    if (p.tipo === 'opacidad') { // un cambio de transparencia de una capa
+      guardados.push({ tipo: 'opacidad', capa: p.capa, antes: p.antes, despues: p.despues });
       continue;
     }
     if (!cachePasos.has(p.id) && p.color) cachePasos.set(p.id, await comprimirPaso(p));
@@ -200,7 +208,7 @@ export async function abrirRegistro(r) {
   // Versión 1: un solo cuadro (sin capas): pasa a ser la capa 1.
   const origen = r.version === 1 ? [{ id: 1, nombre: 'Capa 1', visible: true, gz: r.gz, color: r.color, altura: r.altura }] : r.capas;
   const capas = [];
-  for (const c of origen) capas.push({ id: c.id, nombre: c.nombre, visible: c.visible !== false, ...(await abrirBytes(c.gz, c.color, c.altura)) });
+  for (const c of origen) capas.push({ id: c.id, nombre: c.nombre, visible: c.visible !== false, opacidad: Number.isFinite(c.opacidad) ? c.opacidad : 1, ...(await abrirBytes(c.gz, c.color, c.altura)) });
   const pasos = [];
   try {
     for (const p of r.pasos ?? []) {
@@ -213,7 +221,7 @@ export async function abrirRegistro(r) {
   }
   return {
     pasos,
-    cuadro: { ancho: r.ancho, alto: r.alto, flotante: r.flotante, activa: r.activa ?? capas[capas.length - 1].id, capas, cintas: r.cintas ?? [] },
+    cuadro: { ancho: r.ancho, alto: r.alto, cssAncho: r.cssAncho, cssAlto: r.cssAlto, escala: r.escala, tela: r.tela, flotante: r.flotante, activa: r.activa ?? capas[capas.length - 1].id, capas, cintas: r.cintas ?? [] },
     mezcla: r.mezcla,
     fecha: r.fecha,
   };

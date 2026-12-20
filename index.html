@@ -9,13 +9,26 @@
   </head>
   <body>
     <main id="marco">
-      <canvas id="lienzo"></canvas>
-      <!-- Las cintas de pintor (se dibujan encima del lienzo; no reciben toques y no salen en el PNG) -->
-      <svg id="cintas" aria-hidden="true" focusable="false"></svg>
+      <!-- La escena: todo el espacio donde se pinta. El escenario (el lienzo y sus cintas, juntos) se mueve y se agranda con el zoom;
+           el lienzo tiene su propio tamaño (cuadrado, vertical, panorámico...), centrado en la escena. -->
+      <div id="escena">
+        <div id="escenario">
+          <canvas id="lienzo"></canvas>
+          <!-- Las cintas de pintor (se dibujan encima del lienzo; no reciben toques y no salen en el PNG) -->
+          <svg id="cintas" aria-hidden="true" focusable="false"></svg>
+        </div>
+      </div>
       <!-- El puntero: muestra el tamaño y la forma reales de la herramienta (círculo, franja de espátula, etc.) -->
       <div id="puntero" aria-hidden="true"><svg width="2" height="2" focusable="false"><g id="puntero-giro"></g></svg></div>
-      <p id="pista">Baja con la rueda del mouse: ahí están la paleta y los pinceles</p>
+      <p id="pista">Pulsa la barra espaciadora: ahí están la paleta y los pinceles</p>
       <p id="toast" aria-hidden="true"></p>
+
+      <!-- Volver a ver el cuadro entero: aparece solo cuando estás mirando un detalle con zoom. -->
+      <button type="button" id="vista-completa" hidden title="Ver el cuadro entero (tecla 0)" aria-label="Vista completa: ver el cuadro entero">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" /></svg>
+        <span>Vista completa</span>
+        <span id="vista-zoom-texto" class="vista-porcentaje"></span>
+      </button>
 
       <!-- Deshacer a un toque (solo en pantallas táctiles): dos botoncitos arriba a la izquierda que aparecen cuando sirven. -->
       <div id="atajos" role="group" aria-label="Deshacer y rehacer">
@@ -29,7 +42,7 @@
 
       <!-- Mesa de trabajo: sube desde abajo con la rueda (PC) o con la pestaña (celular). El lienzo queda limpio arriba. -->
       <aside id="mesa" aria-label="Mesa de trabajo">
-        <button type="button" id="pestana" aria-expanded="false" aria-controls="mesa-interior" aria-label="Abrir la mesa de trabajo" title="Abrir la mesa de trabajo (en PC, baja con la rueda)">
+        <button type="button" id="pestana" aria-expanded="false" aria-controls="mesa-interior" aria-label="Abrir la mesa de trabajo" title="Abrir la mesa de trabajo (en PC, con la barra espaciadora)">
           <span class="gota" aria-hidden="true"></span>
           <span id="pestana-texto">Mesa</span>
           <svg viewBox="0 0 12 12" class="flecha" aria-hidden="true"><path d="M2 7.5 L6 3.5 L10 7.5" /></svg>
@@ -383,10 +396,20 @@
                 <span id="capas-cuenta" class="etiqueta" aria-hidden="true"></span>
               </div>
               <ul id="capas-lista"></ul>
+              <!-- La transparencia de la capa elegida: a la izquierda se ve del todo; a la derecha deja ver más lo de abajo. -->
+              <div id="capa-transparencia-fila" class="opciones-fila">
+                <label for="capa-transparencia" class="etiqueta">Transparencia</label>
+                <input type="range" id="capa-transparencia" min="0" max="100" step="1" value="0" aria-label="Transparencia de la capa elegida" />
+                <output id="capa-transparencia-valor" for="capa-transparencia" class="valor-tamano">0 %</output>
+              </div>
               <div id="capas-acciones">
                 <button type="button" id="capa-agregar" title="Agregar una capa encima de la elegida" aria-label="Agregar una capa">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6 V18 M6 12 H18" /></svg>
                   <span>Capa nueva</span>
+                </button>
+                <button type="button" id="capa-unir" title="Unir la capa elegida con la que tiene debajo (se puede deshacer)" aria-label="Unir la capa elegida con la de abajo">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5 H19 M5 10 H19" /><path d="M12 12.5 V19 M8.8 16 L12 19.2 L15.2 16" /></svg>
+                  <span>Unir abajo</span>
                 </button>
                 <button type="button" id="capa-borrar" title="Borrar la capa elegida (se puede deshacer)" aria-label="Borrar la capa elegida">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M9 7 V5 H15 V7 M7 7 L8 20 H16 L17 7" /></svg>
@@ -397,6 +420,16 @@
           </section>
 
           <section class="zona zona-ajustes" aria-label="Ajustes">
+            <div id="vista-ajustes" role="group" aria-label="Vista del lienzo">
+              <span class="etiqueta">Vista</span>
+              <div class="fila">
+                <button type="button" id="zoom-menos" class="ayuda" title="Alejar (tecla -)" aria-label="Alejar">−</button>
+                <output id="zoom-valor" class="valor-tamano" aria-live="off">100 %</output>
+                <button type="button" id="zoom-mas" class="ayuda" title="Acercar (tecla +)" aria-label="Acercar">+</button>
+                <button type="button" id="zoom-ajustar" class="ayuda" title="Ver el cuadro entero (tecla 0)" aria-label="Vista completa">Vista completa</button>
+              </div>
+            </div>
+
             <div id="ayuda" role="group" aria-label="Ayuda de trazo">
               <span class="etiqueta">Ayuda de trazo</span>
               <div class="fila">
@@ -431,7 +464,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 L4.5 11.5 L9 16" /><path d="M5 11.5 H14 C17.6 11.5 19.5 13.6 19.5 16.5 C19.5 17.6 19.2 18.6 18.8 19.4" /></svg>
                 <span>Deshacer</span>
               </button>
-              <button type="button" id="rehacer" title="Rehacer (Ctrl+Mayús+Z)" aria-label="Rehacer" disabled>
+              <button type="button" id="rehacer" title="Rehacer (Ctrl+Y o Ctrl+Mayús+Z)" aria-label="Rehacer" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7 L19.5 11.5 L15 16" /><path d="M19 11.5 H10 C6.4 11.5 4.5 13.6 4.5 16.5 C4.5 17.6 4.8 18.6 5.2 19.4" /></svg>
                 <span>Rehacer</span>
               </button>
@@ -665,6 +698,7 @@
           <p id="guia-paso" class="guia-paso"></p>
           <h2 id="guia-titulo"></h2>
           <p id="guia-texto" class="dialogo-nota"></p>
+          <ul id="guia-teclas" class="guia-teclas" aria-label="Teclas en PC" hidden></ul>
           <div id="guia-puntos" class="guia-puntos" aria-hidden="true"></div>
           <div class="dialogo-botones">
             <button type="button" id="guia-siguiente" class="pri">Siguiente</button>
@@ -672,6 +706,35 @@
             <button type="button" id="guia-saltar" class="guia-saltar">Saltar</button>
           </div>
         </div>
+      </dialog>
+
+      <!-- Lienzo nuevo: la forma y la tela. Lo que ya pintaste queda guardado en el historial: se puede deshacer. -->
+      <dialog id="dialogo-lienzo" class="dialogo" aria-labelledby="lienzo-titulo">
+        <form method="dialog">
+          <h2 id="lienzo-titulo">Lienzo nuevo</h2>
+          <fieldset class="elegir">
+            <legend>Forma</legend>
+            <div class="elegir-fila">
+              <label class="opcion-lienzo"><input type="radio" name="forma" value="pantalla" checked /><span class="muestra-forma" style="--ar: 1.5"></span><span class="rotulo-opcion">Pantalla</span></label>
+              <label class="opcion-lienzo"><input type="radio" name="forma" value="cuadrado" /><span class="muestra-forma" style="--ar: 1"></span><span class="rotulo-opcion">Cuadrado</span></label>
+              <label class="opcion-lienzo"><input type="radio" name="forma" value="vertical" /><span class="muestra-forma" style="--ar: 0.75"></span><span class="rotulo-opcion">Vertical</span></label>
+              <label class="opcion-lienzo"><input type="radio" name="forma" value="panoramico" /><span class="muestra-forma" style="--ar: 2.4"></span><span class="rotulo-opcion">Panorámico</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="elegir">
+            <legend>Tela</legend>
+            <div class="elegir-fila">
+              <label class="opcion-lienzo"><input type="radio" name="tela" value="lino" checked /><span class="muestra-tela tela-lino"></span><span class="rotulo-opcion">Lino fino</span></label>
+              <label class="opcion-lienzo"><input type="radio" name="tela" value="gruesa" /><span class="muestra-tela tela-gruesa"></span><span class="rotulo-opcion">Tela gruesa</span></label>
+              <label class="opcion-lienzo"><input type="radio" name="tela" value="tabla" /><span class="muestra-tela tela-tabla"></span><span class="rotulo-opcion">Tabla de madera</span></label>
+            </div>
+          </fieldset>
+          <p class="dialogo-nota" id="lienzo-nota">Lo que hay ahora en el lienzo se guarda en el historial: puedes deshacerlo.</p>
+          <div class="dialogo-botones">
+            <button type="submit" value="crear" class="pri" id="lienzo-crear">Crear lienzo</button>
+            <button type="submit" value="cancelar" formnovalidate>Cancelar</button>
+          </div>
+        </form>
       </dialog>
 
       <dialog id="dialogo-confirmar" class="dialogo" aria-labelledby="confirmar-titulo">

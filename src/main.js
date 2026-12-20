@@ -16,9 +16,13 @@
 //  9. La galería (src/galeria.js, con sus datos en src/galeria-bd.js): los cuadros que salvas a propósito, cada uno con su título
 //     y su speedpaint. El speedpaint (src/proceso.js) saca fotos chicas del cuadro mientras pintas (nunca en medio de un trazo).
 // 10. La mesa de trabajo (src/mesa.js) guarda paleta, pinceles, ayuda de trazo, deshacer, guardar y sonido.
-//     Se abre con la rueda del mouse (PC) o con una pestañita abajo (celular).
+//     Se abre con la barra espaciadora (PC) o con una pestañita abajo (celular).
+// 11. El lienzo tiene su propio tamaño (cuadrado, vertical, panorámico...) y se ve centrado en la pantalla. La vista (src/vista.js)
+//     lo acerca y lo mueve: Ctrl + rueda, + y -, botón del medio o del derecho, o dos dedos. La rueda sola cambia el tamaño de la
+//     herramienta, y cada herramienta tiene su letra rápida.
 
-import { crearPintura, infoHerramienta } from './pintura.js';
+import { crearPintura, infoHerramienta, TELAS } from './pintura.js';
+import { crearVista } from './vista.js';
 import { crearCintas, enderezar } from './cintas.js';
 import { crearPuntero } from './puntero.js';
 import { crearEstabilizador } from './estabilizador.js';
@@ -35,6 +39,8 @@ import { crearGrabador, fotoABlob, LADO_FOTO } from './proceso.js';
 import { descargar } from './descarga.js';
 
 const lienzo = document.getElementById('lienzo');
+const escena = document.getElementById('escena');
+const escenario = document.getElementById('escenario');
 const pista = document.getElementById('pista');
 
 // Lo último que elegiste se recuerda en este navegador (si se puede).
@@ -53,6 +59,40 @@ function guardar(clave, valor) {
 const mesa = document.getElementById('mesa');
 let paleta = null;
 let guia = null;
+let puntero = null; // el puntero con la forma de la herramienta (se arma más abajo)
+let cintas = null; // el dibujo de las cintas sobre el lienzo (se arma más abajo)
+
+// ---- La vista del lienzo: zoom, desplazamiento y "Vista completa" (ver vista.js) ----
+const botonVistaCompleta = document.getElementById('vista-completa');
+const textoVistaZoom = document.getElementById('vista-zoom-texto');
+const valorZoom = document.getElementById('zoom-valor');
+function alCambiarVista(st) {
+  puntero?.fijarZoom(st.zoom);
+  const relativo = `${Math.round((st.zoom / st.completa) * 100)} %`;
+  botonVistaCompleta.hidden = st.enVistaCompleta;
+  textoVistaZoom.textContent = relativo;
+  valorZoom.textContent = relativo;
+  document.getElementById('zoom-ajustar').disabled = st.enVistaCompleta;
+}
+const vista = crearVista({ escena, escenario, alCambiar: alCambiarVista });
+
+// El tamaño del lienzo nuevo (píxeles CSS) según la forma elegida, de modo que quepa entero en la pantalla de ahora.
+//  pantalla: el área entera (como siempre) · cuadrado 1:1 · vertical 3:4 · panorámico 2:1
+const ESCALA_FORMA = { pantalla: null, cuadrado: 1, vertical: 3 / 4, panoramico: 2 };
+const escalaDePantalla = () => Math.min(window.devicePixelRatio || 1, 2);
+function medidaDe(forma) {
+  const a = vista.area();
+  const W = Math.max(1, Math.floor(a.w));
+  const H = Math.max(1, Math.floor(a.h));
+  const r = ESCALA_FORMA[forma];
+  let w = W;
+  let h = H;
+  if (r) { // r = ancho / alto
+    w = Math.min(W, Math.floor(H * r));
+    h = Math.floor(w / r);
+  }
+  return { cssAncho: Math.max(1, w), cssAlto: Math.max(1, h), escala: escalaDePantalla() };
+}
 
 // La mesa: el lienzo se queda limpio y la mesa sube desde abajo. No se abre mientras se pinta ni con la bienvenida.
 const mesaTrabajo = crearMesa({
@@ -81,12 +121,14 @@ let pintura;
 let grabador = null; // el speedpaint: saca fotos del cuadro mientras pintas (se arma más abajo)
 let cuadroId = null; // el id del cuadro de la galería que está en el lienzo (null: uno que todavía no se salvó)
 let previoLienzo = null; // lo del cuadro de antes de "Lienzo nuevo", por si se deshace
-let cintas = null; // el dibujo de las cintas sobre el lienzo (se arma más abajo)
 let capasListas = false; // la lista de capas de la mesa se arma más abajo
 try {
   // Al pintar, el pincel se va secando: se lo contamos a la paleta y se ve en la punta de los pinceles.
   pintura = crearPintura(lienzo, {
     color: COLORES.find((c) => c.id === 'ocre').hex,
+    lienzo: medidaDe('pantalla'),
+    // El lienzo cambió de tamaño o de tela (lienzo nuevo, deshacerlo, abrir otro cuadro): se ve entero y centrado otra vez.
+    alCambiarLienzo: (m) => { vista.ponerLienzo(m.cssAncho, m.cssAlto); cintas?.ubicar(); },
     alCambiarReserva: (r) => {
       mesa.style.setProperty('--carga', String(0.4 + 0.6 * r));
       paleta?.fijarCarga(r);
@@ -117,6 +159,9 @@ try {
   pista.textContent = 'Este navegador no soporta WebGL 2. Prueba con Chrome actualizado.';
   throw err;
 }
+
+vista.ponerLienzo(pintura.medida().cssAncho, pintura.medida().cssAlto);
+if (import.meta.env.DEV) window.__vista = vista;
 
 const estabilizador = crearEstabilizador();
 
@@ -270,7 +315,6 @@ const botonCintaQuitar = document.getElementById('cinta-quitar');
 const botonCintaTodas = document.getElementById('cinta-todas');
 let hintCinta = false;
 let mostrarOpciones = null; // se arman más abajo (la primera elección de herramienta ocurre antes)
-let puntero = null;
 let listaCintas = [];
 
 // ---- Familias de herramientas (pinceles, espátulas, efectos, utilidades) ----
@@ -398,6 +442,7 @@ if (import.meta.env.DEV) window.__puntero = puntero;
 
 // ---- Cintas de pintor (el dibujo encima del lienzo) ----
 cintas = crearCintas({ svg: document.getElementById('cintas'), lienzo, ancho: pintura.anchoCinta });
+cintas.ubicar();
 cintas.poner(pintura.cintas());
 if (import.meta.env.DEV) window.__cintas = cintas;
 
@@ -405,11 +450,12 @@ if (import.meta.env.DEV) window.__cintas = cintas;
 
 const activos = new Set(); // ids de los punteros que están pintando
 
+// Un punto de la pantalla → un punto del lienzo (píxeles CSS del cuadro, con el zoom y el desplazamiento de la vista ya descontados).
 function punto(e) {
-  const r = lienzo.getBoundingClientRect();
+  const c = vista.aCuadro(e.clientX, e.clientY);
   // La presión solo es real con lápiz; mouse y dedo mandan valores fijos.
   const p = e.pointerType === 'pen' ? Math.max(e.pressure, 0.05) : 1;
-  return { x: e.clientX - r.left, y: e.clientY - r.top, p };
+  return { x: c.x, y: c.y, p };
 }
 
 // ---- Cuentagotas: un toque (o arrastrar) sobre el lienzo carga el pincel con el color que se ve ahí ----
@@ -467,7 +513,7 @@ function terminarCinta(e) {
     return;
   }
   const pt = punto(e);
-  const i = pintura.cintaCerca(pt.x, pt.y, e.pointerType === 'mouse' ? 6 : 14);
+  const i = pintura.cintaCerca(pt.x, pt.y, (e.pointerType === 'mouse' ? 6 : 14) / vista.zoom()); // la holgura es de pantalla
   if (i >= 0) {
     pintura.quitarCinta(i);
     sonido.cinta('quitar');
@@ -477,12 +523,104 @@ function terminarCinta(e) {
   }
 }
 
-lienzo.addEventListener('pointerdown', (e) => {
+// ---- Mover y acercar la vista ----
+//  - mouse: el botón del medio o el derecho arrastra el lienzo. Ctrl + rueda (o pellizcar en el panel táctil) acerca.
+//  - dedos: dos dedos pellizcan (acercan) y mueven. El primer dedo ya había empezado a pintar: si apenas empezaba (menos de
+//    0,6 s), era el comienzo del gesto y se descarta lo que había hecho; si ya llevaba un trazo largo, el segundo dedo se ignora.
+const dedos = new Map(); // los dedos que tocan la escena ahora: id -> { x, y } (píxeles de la ventana)
+const dedosQueNoPintan = new Set(); // dedos que sobran o que ya hicieron zoom: se sueltan sin pintar nada
+const inicioDeDedo = new Map(); // id -> cuándo tocó (para saber si era el comienzo de un gesto)
+let pellizco = null; // { a, b: ids, mx, my: punto medio, d: distancia } mientras hay un pellizco en marcha
+let panMouse = null; // { id, x, y } mientras se arrastra con el botón del medio o el derecho
+const MS_COMIENZO_GESTO = 600;
+
+function descartarGestoDe(id) {
+  if (activos.has(id)) {
+    pintura.cancelarTrazo(id);
+    estabilizador.terminar(id, performance.now());
+    sonido.terminarRoce(id);
+    activos.delete(id);
+    if (activos.size === 0) { gata.pintando(false); document.body.classList.remove('pintando'); }
+  } else if (gestoCinta?.id === id) {
+    cintas.previsualizar(null);
+    if (gestoCinta.sonando) sonido.terminarRoce(id);
+    gestoCinta = null;
+  } else if (goteo?.id === id) {
+    goteo = null;
+  }
+}
+
+// Un dedo toca la escena. Devuelve true si ya no hay que tratarlo como un trazo.
+function dedoTocaEscena(e) {
+  dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  inicioDeDedo.set(e.pointerId, performance.now());
+  try { escena.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
+  if (dedos.size === 1) return false; // un solo dedo: pinta
+  e.preventDefault();
+  if (pellizco || dedos.size > 2) { dedosQueNoPintan.add(e.pointerId); return true; }
+  const primero = [...dedos.keys()][0];
+  if (performance.now() - (inicioDeDedo.get(primero) ?? 0) > MS_COMIENZO_GESTO && (activos.has(primero) || gestoCinta || goteo)) {
+    dedosQueNoPintan.add(e.pointerId); // el primer dedo ya va en un trazo largo: no se interrumpe
+    return true;
+  }
+  descartarGestoDe(primero);
+  dedosQueNoPintan.add(primero);
+  dedosQueNoPintan.add(e.pointerId);
+  const a = dedos.get(primero);
+  const b = dedos.get(e.pointerId);
+  pellizco = { a: primero, b: e.pointerId, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+  puntero.ocultar();
+  return true;
+}
+
+// Un dedo se mueve. Devuelve true si es de un gesto de la vista (o de uno que ya no pinta).
+function dedoSeMueve(e) {
+  if (!dedos.has(e.pointerId)) return false;
+  dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pellizco && (e.pointerId === pellizco.a || e.pointerId === pellizco.b)) {
+    const a = dedos.get(pellizco.a);
+    const b = dedos.get(pellizco.b);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const d = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    vista.zoomYMover(d / pellizco.d, pellizco.mx, pellizco.my, mx - pellizco.mx, my - pellizco.my);
+    pellizco.mx = mx;
+    pellizco.my = my;
+    pellizco.d = d;
+    return true;
+  }
+  return dedosQueNoPintan.has(e.pointerId);
+}
+
+// Un dedo se levanta. Devuelve true si no era de un trazo.
+function dedoSeLevanta(e) {
+  if (!dedos.delete(e.pointerId)) return false;
+  inicioDeDedo.delete(e.pointerId);
+  if (pellizco && (e.pointerId === pellizco.a || e.pointerId === pellizco.b)) pellizco = null; // el otro dedo se queda sin pintar hasta que lo levantes
+  return dedosQueNoPintan.delete(e.pointerId);
+}
+
+function empezarMoverConMouse(e) {
+  panMouse = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  try { escena.setPointerCapture(e.pointerId); } catch { /* sin captura también funciona */ }
+  escena.classList.add('moviendo-vista');
+  e.preventDefault();
+}
+escena.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // el botón del medio no abre el "autoscroll"
+escena.addEventListener('auxclick', (e) => e.preventDefault());
+
+escena.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && (e.button === 1 || e.button === 2)) { empezarMoverConMouse(e); return; }
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.pointerType === 'touch' && dedoTocaEscena(e)) return;
+  if (!vista.contiene(e.clientX, e.clientY, e.pointerType === 'mouse' ? 4 : 14)) { // fuera del cuadro no se pinta
+    if (e.pointerType === 'touch') dedosQueNoPintan.add(e.pointerId);
+    return;
+  }
   if (pintura.herramienta() === 'cinta') {
     if (gestoCinta) return;
     sonido.despertar();
-    try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
+    try { escena.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
     const pt = punto(e);
     gestoCinta = { id: e.pointerId, x0: pt.x, y0: pt.y, x1: pt.x, y1: pt.y, arrastro: false, sonando: false };
     pista.classList.add('oculta');
@@ -491,7 +629,7 @@ lienzo.addEventListener('pointerdown', (e) => {
   }
   if (pintura.herramienta() === 'cuentagotas') {
     if (goteo) return;
-    try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
+    try { escena.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado */ }
     goteo = { id: e.pointerId, hex: null };
     sonido.despertar();
     sonido.gota('sorber');
@@ -505,7 +643,7 @@ lienzo.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     return;
   }
-  try { lienzo.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado: se sigue sin captura */ }
+  try { escena.setPointerCapture(e.pointerId); } catch { /* puntero ya terminado: se sigue sin captura */ }
   // El primer dedo de cada trazo guarda una copia del cuadro para poder deshacer (varios dedos juntos son un solo paso).
   if (activos.size === 0) { pintura.guardarPaso(); gata.pintando(true); document.body.classList.add('pintando'); }
   const pt = estabilizador.empezar(e.pointerId, punto(e), e.timeStamp);
@@ -517,7 +655,15 @@ lienzo.addEventListener('pointerdown', (e) => {
   e.preventDefault();
 });
 
-lienzo.addEventListener('pointermove', (e) => {
+escena.addEventListener('pointermove', (e) => {
+  if (panMouse && e.pointerId === panMouse.id) {
+    vista.mover(e.clientX - panMouse.x, e.clientY - panMouse.y);
+    panMouse.x = e.clientX;
+    panMouse.y = e.clientY;
+    e.preventDefault();
+    return;
+  }
+  if (e.pointerType === 'touch' && dedoSeMueve(e)) { e.preventDefault(); return; }
   if (gestoCinta && e.pointerId === gestoCinta.id) {
     moverCinta(e);
     e.preventDefault();
@@ -539,6 +685,12 @@ lienzo.addEventListener('pointermove', (e) => {
 });
 
 function terminar(e) {
+  if (panMouse && e.pointerId === panMouse.id) {
+    panMouse = null;
+    escena.classList.remove('moviendo-vista');
+    return;
+  }
+  if (e.pointerType === 'touch' && dedoSeLevanta(e)) return;
   if (gestoCinta && e.pointerId === gestoCinta.id) {
     terminarCinta(e);
     return;
@@ -558,21 +710,22 @@ function terminar(e) {
   sonido.terminarRoce(e.pointerId);
   if (activos.size === 0) { gata.pintando(false); document.body.classList.remove('pintando'); }
 }
-lienzo.addEventListener('pointerup', terminar);
-lienzo.addEventListener('pointercancel', terminar);
-lienzo.addEventListener('contextmenu', (e) => e.preventDefault());
+escena.addEventListener('pointerup', terminar);
+escena.addEventListener('pointercancel', terminar);
+escena.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // El puntero con la forma de la herramienta: con mouse o lápiz sigue a la mano aunque no esté apretando; con el dedo solo
 // aparece mientras toca (y se va al soltar).
 function moverPuntero(e) {
-  if (e.pointerType === 'touch' && !(e.buttons & 1) && e.type !== 'pointerdown') return;
+  if (e.pointerType === 'touch' && (!(e.buttons & 1) && e.type !== 'pointerdown' || pellizco || dedosQueNoPintan.has(e.pointerId))) return;
+  if (panMouse) return;
   document.body.classList.toggle('puntero-propio', e.pointerType !== 'touch');
   puntero.mover(e.clientX, e.clientY, { presion: e.pressure, pulsado: (e.buttons & 1) === 1, tipoPuntero: e.pointerType });
 }
-lienzo.addEventListener('pointermove', moverPuntero, { passive: true });
-lienzo.addEventListener('pointerdown', moverPuntero, { passive: true });
-lienzo.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' || !(e.buttons & 1)) puntero.ocultar(); });
-for (const tipo of ['pointerup', 'pointercancel']) lienzo.addEventListener(tipo, (e) => { if (e.pointerType === 'touch') puntero.ocultar(); });
+escena.addEventListener('pointermove', moverPuntero, { passive: true });
+escena.addEventListener('pointerdown', moverPuntero, { passive: true });
+escena.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch' || !(e.buttons & 1)) puntero.ocultar(); });
+for (const tipo of ['pointerup', 'pointercancel']) escena.addEventListener(tipo, (e) => { if (e.pointerType === 'touch') puntero.ocultar(); });
 
 // Si la mano se queda quieta sin soltar, el pincel alcanza al puntero poco a poco.
 let relajando = false;
@@ -730,11 +883,55 @@ async function guardarImagen() {
 }
 document.getElementById('guardar-png').addEventListener('click', guardarImagen);
 
-document.getElementById('lienzo-nuevo').addEventListener('click', () => {
-  if (activos.size) return;
-  pintura.lienzoNuevo();
-  avisarSuave('Lienzo nuevo. Puedes deshacerlo');
-});
+// ---- Lienzo nuevo: se elige la forma (pantalla, cuadrado, vertical, panorámico) y la tela (lino fino, tela gruesa, tabla) ----
+const FORMAS = Object.keys(ESCALA_FORMA);
+const dialogoLienzo = document.getElementById('dialogo-lienzo');
+const formaLienzo = dialogoLienzo.querySelector('form');
+let pidiendoLienzo = false;
+
+function pedirLienzo() {
+  return new Promise((resolver) => {
+    // Lo último que elegiste queda marcado. La muestra de «Pantalla» tiene la forma de la pantalla de ahora.
+    const forma = leer('lienzo-forma', FORMAS, 'pantalla');
+    const tela = leer('lienzo-tela', TELAS, 'lino');
+    formaLienzo.elements.forma.value = forma;
+    formaLienzo.elements.tela.value = tela;
+    const a = vista.area();
+    dialogoLienzo.querySelector('input[value="pantalla"] + .muestra-forma').style.setProperty('--ar', String(Math.min(2.4, Math.max(0.5, a.w / a.h)).toFixed(2)));
+    const alCerrar = () => {
+      dialogoLienzo.removeEventListener('close', alCerrar);
+      if (dialogoLienzo.returnValue !== 'crear') { resolver(null); return; }
+      resolver({ forma: formaLienzo.elements.forma.value, tela: formaLienzo.elements.tela.value });
+    };
+    dialogoLienzo.returnValue = '';
+    dialogoLienzo.addEventListener('close', alCerrar);
+    dialogoLienzo.showModal();
+    formaLienzo.querySelector('input:checked')?.focus({ preventScroll: true });
+  });
+}
+
+async function lienzoNuevoConDialogo() {
+  if (activos.size || pidiendoLienzo) return;
+  pidiendoLienzo = true;
+  try {
+    const r = await pedirLienzo();
+    if (!r || activos.size) return;
+    mesaTrabajo.cerrar(); // para ver el lienzo nuevo entero
+    guardar('lienzo-forma', r.forma);
+    guardar('lienzo-tela', r.tela);
+    pintura.lienzoNuevo({ ...medidaDe(r.forma), tela: r.tela });
+    avisarSuave('Lienzo nuevo. Puedes deshacerlo');
+  } finally {
+    pidiendoLienzo = false;
+  }
+}
+document.getElementById('lienzo-nuevo').addEventListener('click', lienzoNuevoConDialogo);
+
+// ---- Zoom (los botones de la mesa y «Vista completa») ----
+document.getElementById('zoom-mas').addEventListener('click', () => vista.paso(1.25));
+document.getElementById('zoom-menos').addEventListener('click', () => vista.paso(1 / 1.25));
+for (const id of ['zoom-ajustar', 'vista-completa']) document.getElementById(id).addEventListener('click', () => vista.ajustar({ suave: true }));
+alCambiarVista(vista.estado());
 
 // ---- Botones de la cinta: la última puesta cambia de lado o se quita; con 2 o más también "Quitar todas" ----
 botonCintaLado.addEventListener('click', () => {
@@ -852,6 +1049,9 @@ const listaCapas = document.getElementById('capas-lista');
 const botonCapaNueva = document.getElementById('capa-agregar');
 const botonCapaBorrar = document.getElementById('capa-borrar');
 const cuentaCapas = document.getElementById('capas-cuenta');
+const botonCapaUnir = document.getElementById('capa-unir');
+const rangoTransparencia = document.getElementById('capa-transparencia');
+const valorTransparencia = document.getElementById('capa-transparencia-valor');
 
 const SVG_OJO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ojo-abierto" d="M2.5 12 C5 7.5 8.5 5.5 12 5.5 C15.5 5.5 19 7.5 21.5 12 C19 16.5 15.5 18.5 12 18.5 C8.5 18.5 5 16.5 2.5 12 Z" /><circle class="ojo-abierto" cx="12" cy="12" r="3" /><path class="ojo-cerrado" d="M3 9.5 C5.5 13.5 8.5 15 12 15 C15.5 15 18.5 13.5 21 9.5 M7.5 14.4 L6 17 M12 15.4 V18.2 M16.5 14.4 L18 17" /></svg>';
 const SVG_SUBIR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 L12 8.5 L18 14.5" /></svg>';
@@ -883,7 +1083,9 @@ function dibujarCapas(capas, maximo) {
     const ojo = botonCapa('capa-ojo', 'ojo', c, SVG_OJO, c.visible ? `Ocultar ${c.nombre}` : `Mostrar ${c.nombre}`);
     ojo.setAttribute('aria-pressed', String(c.visible));
     const nombre = botonCapa('capa-nombre', 'elegir', c, '', `Pintar en ${c.nombre}${c.visible ? '' : ' (oculta)'}`);
-    nombre.append(Object.assign(document.createElement('span'), { textContent: c.nombre }));
+    const rotuloNombre = Object.assign(document.createElement('span'), { textContent: c.nombre });
+    if (c.opacidad < 0.995) rotuloNombre.append(Object.assign(document.createElement('small'), { textContent: `${Math.round((1 - c.opacidad) * 100)} % transparente` }));
+    nombre.append(rotuloNombre);
     nombre.setAttribute('aria-pressed', String(c.activa));
     const sube = botonCapa('capa-mover', 'subir', c, SVG_SUBIR, `Subir ${c.nombre}`, i === 0);
     const baja = botonCapa('capa-mover', 'bajar', c, SVG_BAJAR, `Bajar ${c.nombre}`, i === arriba.length - 1);
@@ -894,6 +1096,15 @@ function dibujarCapas(capas, maximo) {
   botonCapaNueva.disabled = capas.length >= maximo;
   botonCapaNueva.title = capas.length >= maximo ? `Ya hay ${maximo} capas (más haría pesada la app)` : 'Agregar una capa encima de la elegida';
   botonCapaBorrar.disabled = capas.length <= 1;
+  // La capa elegida: su transparencia en el control, y si tiene una debajo con la que unirla.
+  const activa = capas.find((c) => c.activa);
+  const transparencia = activa ? Math.round((1 - activa.opacidad) * 100) : 0;
+  if (document.activeElement !== rangoTransparencia || Number(rangoTransparencia.value) !== transparencia) rangoTransparencia.value = String(transparencia);
+  rangoTransparencia.style.setProperty('--lleno', `${transparencia}%`);
+  rangoTransparencia.setAttribute('aria-valuetext', `${transparencia} por ciento transparente`);
+  valorTransparencia.textContent = `${transparencia} %`;
+  botonCapaUnir.disabled = capas.findIndex((c) => c.activa) <= 0;
+  botonCapaUnir.title = botonCapaUnir.disabled ? 'La capa de más abajo no tiene otra debajo con la que unirse' : 'Unir la capa elegida con la que tiene debajo (se puede deshacer)';
   if (foco) listaCapas.querySelector(`button[data-accion="${foco.accion}"][data-id="${foco.id}"]:not(:disabled)`)?.focus({ preventScroll: true });
 }
 
@@ -921,26 +1132,148 @@ botonCapaBorrar.addEventListener('click', () => {
   if (activos.size) return;
   if (pintura.borrarCapa()) avisarSuave('Capa borrada. Puedes deshacerlo', 2200);
 });
+// Transparencia de la capa elegida: mientras mueves el control solo se ve; al soltarlo entra UN paso al historial.
+function capaElegida() { return pintura.capas().find((c) => c.activa); }
+rangoTransparencia.addEventListener('input', () => {
+  const c = capaElegida();
+  if (c && !activos.size) pintura.fijarOpacidad(c.id, 1 - Number(rangoTransparencia.value) / 100);
+});
+rangoTransparencia.addEventListener('change', () => {
+  const c = capaElegida();
+  if (c && !activos.size) pintura.fijarOpacidad(c.id, 1 - Number(rangoTransparencia.value) / 100, { final: true });
+});
+botonCapaUnir.addEventListener('click', () => {
+  if (activos.size) return;
+  const r = pintura.unirAbajo();
+  if (r === 'ok') avisarSuave('Capas unidas. Puedes deshacerlo', 2200);
+  else if (r === 'oculta') avisarSuave('Para unirlas, las dos capas tienen que estar visibles (toca su ojito)', 3000);
+  else avisarSuave('Esta es la capa de más abajo: no hay otra con la que unirla', 2600);
+});
 capasListas = true;
 dibujarCapas(pintura.capas(), pintura.maxCapas);
 
-// Atajos de teclado (PC). Se ignoran mientras está la bienvenida o si se escribe en un campo.
+// ---- Teclado y rueda (PC) ----
+//  Barra espaciadora: abre y cierra la mesa · Ctrl+Z deshacer · Ctrl+Y o Ctrl+Mayús+Z rehacer · Ctrl+S guardar la imagen
+//  Una letra por herramienta (se ve en la esquina de cada una, en la mesa) · [ y ] cambian el tamaño de la herramienta
+//  Rueda del mouse: cambia el tamaño de la herramienta · Ctrl + rueda, + y -: zoom · 0: vista completa
+// Se ignoran mientras está la bienvenida, la galería o un diálogo, o si se escribe en un campo.
+
+const TECLAS_HERRAMIENTA = {
+  f: 'fino', r: 'redondo', p: 'plano', g: 'grande', d: 'seco', e: 'espatula', a: 'alisador',
+  o: 'esponja', s: 'spray', b: 'borrador', m: 'secador', c: 'cuentagotas', i: 'cinta',
+};
+const NOMBRE_CORTO = {
+  fino: 'Pincel fino', redondo: 'Pincel redondo', plano: 'Pincel plano', grande: 'Pincel grande', seco: 'Pincel seco',
+  espatula: 'Espátula', alisador: 'Alisador', esponja: 'Esponja', spray: 'Spray', borrador: 'Borrador', secador: 'Secador',
+  cuentagotas: 'Cuentagotas', cinta: 'Cinta de pintor',
+};
+// La letra de cada herramienta se ve en su botón (y la leen los lectores de pantalla).
+for (const [tecla, herramienta] of Object.entries(TECLAS_HERRAMIENTA)) {
+  const b = document.querySelector(`[data-pincel="${herramienta}"]`);
+  if (!b) continue;
+  b.setAttribute('aria-keyshortcuts', tecla.toUpperCase());
+  b.title = `${NOMBRE_CORTO[herramienta]} (tecla ${tecla.toUpperCase()})`;
+  b.append(Object.assign(document.createElement('span'), { className: 'tecla-rapida', textContent: tecla.toUpperCase() }));
+  b.querySelector('.tecla-rapida').setAttribute('aria-hidden', 'true');
+}
+
+const hayDialogoAbierto = () => !bienvenida.classList.contains('cerrada') || galeria.estaAbierta() || !!document.querySelector('dialog[open]');
+let espacioUsado = false; // el espacio de este pulso ya abrió o cerró la mesa (no debe además "tocar" el botón que tenga el foco)
+
 document.addEventListener('keydown', (e) => {
-  if (!bienvenida.classList.contains('cerrada') || galeria.estaAbierta()) return;
-  if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
-  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (hayDialogoAbierto()) return;
+  const campo = e.target;
+  if ((campo instanceof HTMLInputElement && campo.type !== 'range') || campo instanceof HTMLTextAreaElement || campo instanceof HTMLSelectElement) return;
+  if (e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === 'z') {
+
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) rehacer(); else deshacer();
+    } else if (k === 'y') {
+      e.preventDefault();
+      rehacer();
+    } else if (k === 's') {
+      e.preventDefault();
+      guardarImagen();
+    }
+    return;
+  }
+
+  if (e.code === 'Space' || e.key === ' ') {
     e.preventDefault();
-    if (e.shiftKey) rehacer(); else deshacer();
-  } else if (k === 'y') {
+    espacioUsado = true;
+    if (!e.repeat && !activos.size) mesaTrabajo.alternar();
+    return;
+  }
+  if (e.key === '[' || e.key === ']') {
     e.preventDefault();
-    rehacer();
-  } else if (k === 's') {
+    cambiarTamano(e.key === ']' ? 1 : -1);
+    return;
+  }
+  if (e.key === '+' || e.key === '=') { e.preventDefault(); vista.paso(1.25); return; }
+  if (e.key === '-' || e.key === '_') { e.preventDefault(); vista.paso(1 / 1.25); return; }
+  if (e.key === '0') { e.preventDefault(); vista.ajustar({ suave: true }); return; }
+  const herramienta = TECLAS_HERRAMIENTA[k];
+  if (herramienta && !e.shiftKey) {
     e.preventDefault();
-    guardarImagen();
+    if (activos.size || pintura.herramienta() === herramienta) return;
+    elegirHerramienta(herramienta);
+    avisarSuave(`${NOMBRE_CORTO[herramienta]} (${k.toUpperCase()})`, 900);
   }
 });
+// El espacio sobre un botón con el foco lo "toca" al soltarlo: ya se usó para la mesa, no debe hacer nada más.
+document.addEventListener('keyup', (e) => {
+  if ((e.code === 'Space' || e.key === ' ') && espacioUsado) { espacioUsado = false; e.preventDefault(); }
+});
+
+// La rueda: sobre el lienzo cambia el tamaño de la herramienta (también mientras pintas); con Ctrl (o pellizcando en el panel
+// táctil) hace zoom hacia donde está el puntero. Sobre la mesa y los diálogos se desplaza como siempre.
+const FAMILIA_TAMANO = ['fino', 'redondo', 'grande']; // el mismo pincel en tres medidas: la rueda pasa de una a otra
+let acumuladoRueda = 0;
+let ultimaRueda = 0;
+function cambiarTamano(pasos) {
+  const h = pintura.herramienta();
+  const i = FAMILIA_TAMANO.indexOf(h);
+  if (i >= 0) {
+    const nuevo = FAMILIA_TAMANO[Math.min(FAMILIA_TAMANO.length - 1, Math.max(0, i + Math.sign(pasos)))];
+    if (nuevo === h) avisarSuave(pasos > 0 ? 'Es el pincel más grande' : 'Es el pincel más fino', 900);
+    else { elegirHerramienta(nuevo); avisarSuave(NOMBRE_CORTO[nuevo], 900); }
+    return;
+  }
+  const info = infoHerramienta(h);
+  if (!info?.ajustable) { avisarSuave('Esta herramienta no cambia de tamaño', 1100); return; }
+  let nuevo = Math.round(info.tamano * Math.pow(1.1, pasos));
+  if (nuevo === info.tamano) nuevo += Math.sign(pasos);
+  const px = pintura.fijarTamano(h, nuevo);
+  if (px === null) return;
+  guardarTamano(h, px);
+  rangoTamano.value = String(px);
+  pintarRango();
+  puntero.refrescar(h);
+  avisarSuave(`Tamaño ${px}`, 800);
+}
+
+window.addEventListener('wheel', (e) => {
+  if (!(e.target instanceof Element) || !e.target.closest('#escena') || hayDialogoAbierto()) return;
+  e.preventDefault();
+  let dy = e.deltaY;
+  if (e.deltaMode === 1) dy *= 33;
+  else if (e.deltaMode === 2) dy *= 400;
+  if (e.ctrlKey || e.metaKey) { // zoom (también el pellizco del panel táctil, que llega como Ctrl + rueda)
+    vista.zoomEn(Math.exp(-dy * 0.0022), e.clientX, e.clientY);
+    return;
+  }
+  const ahora = performance.now();
+  if (ahora - ultimaRueda > 300) acumuladoRueda = 0; // un resto viejo no cuenta
+  ultimaRueda = ahora;
+  acumuladoRueda += dy;
+  const pasos = Math.trunc(acumuladoRueda / 50); // un «clic» de rueda son ~100 px: dos pasos; un panel táctil llega en trocitos
+  if (!pasos) return;
+  acumuladoRueda -= pasos * 50;
+  cambiarTamano(-pasos); // hacia arriba (dy negativo) = más grande
+}, { passive: false });
 
 // ---- Guardado automático ----
 // Cuando pasan unos segundos sin cambios, el cuadro y la mezcla de la paleta se guardan en este navegador.
