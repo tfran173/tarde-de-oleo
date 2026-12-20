@@ -83,6 +83,17 @@ export function crearMezcla(columnas, filas) {
     return { color: promedio(lista), peso: total / Math.max(6, lista.length), celdas: lista.length };
   }
 
+  // Cuánta pintura hay bajo la herramienta, de 0 (madera pelada) a 1 (huella llena de pintura gruesa). Sirve para el sonido.
+  function espesor(cx, cy, radio, valida) {
+    let suma = 0;
+    let peso = 0;
+    alrededor(cx, cy, radio, valida, (i, f) => {
+      peso += f;
+      suma += f * cantidad[i];
+    });
+    return peso > 0 ? Math.min(1, suma / peso) : 0;
+  }
+
   // El pincel (con su color y su carga) pasa por la mezcla: deja pintura y se lleva un poco.
   // Devuelve el color nuevo del pincel y su carga nueva.
   function pasarPincel(cx, cy, radio, pincel, valida) {
@@ -156,7 +167,7 @@ export function crearMezcla(columnas, filas) {
     });
   }
 
-  return { columnas, filas, colores, cantidad, vaciar, pasarPincel, espatular, soplar, borrar, muestrear };
+  return { columnas, filas, colores, cantidad, vaciar, pasarPincel, espatular, soplar, borrar, muestrear, espesor };
 }
 
 export { Color };

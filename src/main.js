@@ -27,6 +27,7 @@ import { COLORES } from './mezcla.js';
 import { crearSonido } from './sonido.js';
 import { crearMesa } from './mesa.js';
 import { crearGata } from './gata.js';
+import { crearGuia } from './guia.js';
 import { borrarCuadro, guardarCuadro, guardarProceso, leerCuadro, leerProceso, tienePaso, tieneCapa } from './guardado.js';
 import { crearGaleria } from './galeria.js';
 import * as galeriaBd from './galeria-bd.js';
@@ -51,13 +52,14 @@ function guardar(clave, valor) {
 
 const mesa = document.getElementById('mesa');
 let paleta = null;
+let guia = null;
 
 // La mesa: el lienzo se queda limpio y la mesa sube desde abajo. No se abre mientras se pinta ni con la bienvenida.
 const mesaTrabajo = crearMesa({
   mesa,
   pestana: document.getElementById('pestana'),
   interior: document.getElementById('mesa-interior'),
-  ocupado: () => activos.size > 0 || !bienvenida.classList.contains('cerrada'),
+  ocupado: () => activos.size > 0 || !bienvenida.classList.contains('cerrada') || !!guia?.estaAbierta(),
   alCambiar: (abierta) => {
     if (abierta) pista.classList.add('oculta');
     document.body.classList.toggle('mesa-abierta', abierta); // los botoncitos de deshacer se apartan (ya están en la mesa)
@@ -271,12 +273,48 @@ let mostrarOpciones = null; // se arman más abajo (la primera elección de herr
 let puntero = null;
 let listaCintas = [];
 
+// ---- Familias de herramientas (pinceles, espátulas, efectos, utilidades) ----
+// Se ve una familia a la vez. Elegir una herramienta (con un toque o desde el código) muestra sola su familia, y un puntito
+// marca en qué pestaña vive la herramienta que llevas en la mano.
+const pestanasFamilia = [...document.querySelectorAll('#familias .familia')];
+const estantes = [...document.querySelectorAll('#pinceles .estante')];
+const familiaDe = {};
+for (const e of estantes) for (const b of e.querySelectorAll('[data-pincel]')) familiaDe[b.dataset.pincel] = e.dataset.familia;
+let familiaConHerramienta = null;
+
+function mostrarFamilia(familia) {
+  for (const t of pestanasFamilia) {
+    const esta = t.dataset.familia === familia;
+    t.setAttribute('aria-selected', String(esta));
+    t.tabIndex = esta ? 0 : -1;
+  }
+  for (const e of estantes) e.hidden = e.dataset.familia !== familia;
+}
+function marcarFamiliaDeHerramienta(herramienta) {
+  familiaConHerramienta = familiaDe[herramienta] ?? familiaConHerramienta;
+  for (const t of pestanasFamilia) t.toggleAttribute('data-con-herramienta', t.dataset.familia === familiaConHerramienta);
+}
+for (const t of pestanasFamilia) {
+  t.addEventListener('click', () => mostrarFamilia(t.dataset.familia));
+  t.addEventListener('keydown', (e) => { // flechas, inicio y fin: como en cualquier juego de pestañas
+    const i = pestanasFamilia.indexOf(t);
+    const paso = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const destino = e.key === 'Home' ? 0 : e.key === 'End' ? pestanasFamilia.length - 1 : paso ? (i + paso + pestanasFamilia.length) % pestanasFamilia.length : -1;
+    if (destino < 0) return;
+    e.preventDefault();
+    mostrarFamilia(pestanasFamilia[destino].dataset.familia);
+    pestanasFamilia[destino].focus();
+  });
+}
+
 // El cuentagotas no pinta: toma un color del lienzo y, al soltar, se vuelve a la herramienta de antes. No se recuerda
 // al recargar (se abriría con una herramienta que no pinta).
 let herramientaAnterior = 'redondo';
 const elegirHerramienta = conectarGrupo('[data-pincel]', 'pincel', leer('pincel', PINCELES.filter((n) => n !== 'cuentagotas'), 'redondo'), (v) => {
   pintura.fijarPincel(v);
   lienzo.dataset.herramienta = v;
+  marcarFamiliaDeHerramienta(v);
+  mostrarFamilia(familiaDe[v] ?? 'pinceles');
   if (v !== 'cuentagotas') {
     herramientaAnterior = v;
     guardar('pincel', v);
@@ -568,6 +606,13 @@ paleta = crearPaleta(document.getElementById('paleta'), botonesColor, {
   colorInicial: 'ocre',
   alCambiar: () => marcarCambio(),
   pincel: () => pintura.herramienta(),
+  // El roce de mezclar en la madera: usa el canal «Pintura» (volumen y silencio incluidos), igual que el lienzo.
+  sonido: {
+    empezar: (id, voz) => sonido.empezarRoce(id, voz),
+    mover: (id, pt, espesor) => sonido.moverRoce(id, pt, espesor),
+    terminar: (id) => sonido.terminarRoce(id),
+    gota: () => sonido.gota('sorber'),
+  },
   alCargar: (hex, carga) => {
     // El color y la carga que sale de la paleta pasan al pincel del lienzo.
     pintura.cargarPincel(hex, carga);
@@ -989,6 +1034,15 @@ async function recuperar() {
 }
 recuperar();
 
+// La guía de la primera vez (y «Ver la guía de la mesa» para repetirla).
+guia = crearGuia({
+  dialogo: document.getElementById('guia'),
+  alAbrirMesa: () => mesaTrabajo.cerrar(),
+  recordar: () => guardar('guia-vista', 'si'),
+});
+if (import.meta.env.DEV) window.__guia = guia;
+document.getElementById('abrir-guia').addEventListener('click', () => { mesaTrabajo.cerrar(); setTimeout(() => guia.abrir(), 250); });
+
 function cerrarBienvenida() {
   // Este clic es el gesto que Android pide para encender el audio: el primer trazo ya suena.
   sonido.despertar();
@@ -997,6 +1051,7 @@ function cerrarBienvenida() {
   bienvenida.setAttribute('aria-hidden', 'true');
   bienvenida.inert = true;
   for (const el of detras) el.inert = false;
+  if (leer('guia-vista', ['si'], 'no') !== 'si') setTimeout(() => guia.abrir(), 500); // solo la primera vez
 }
 botonEmpezar.addEventListener('click', cerrarBienvenida);
 // Con la bienvenida abierta, el teclado tampoco llega a lo que hay por detrás.

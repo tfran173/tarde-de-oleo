@@ -30,7 +30,7 @@ export const hubo = () => fallas;
 const ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 
 // Abre la app y toca "Empezar a pintar". movil = un Pixel 7 emulado (412 x 915, dedo).
-export async function abrir({ movil = false, ancho = 1280, alto = 800, limpio = true } = {}) {
+export async function abrir({ movil = false, ancho = 1280, alto = 800, limpio = true, conGuia = false } = {}) {
   const navegador = await chromium.launch({ args: ARGS });
   const contexto = await navegador.newContext(movil
     ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
@@ -47,6 +47,8 @@ export async function abrir({ movil = false, ancho = 1280, alto = 800, limpio = 
     await pagina.evaluate(() => indexedDB.deleteDatabase('tarde-de-oleo'));
     await pagina.reload();
   }
+  // La guía de la primera vez es un diálogo que tapa todo: las pruebas la dan por vista (guia.mjs la prueba aparte).
+  if (!conGuia) await pagina.evaluate(() => localStorage.setItem('guia-vista', 'si'));
   await pagina.waitForFunction(() => !document.getElementById('empezar').disabled);
   await pagina.click('#empezar');
   return { navegador, contexto, pagina, errores };
